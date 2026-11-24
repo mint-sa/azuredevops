@@ -2,6 +2,18 @@
 
 Release checklist: bump `PLUGIN_AZUREDEVOPS_VERSION` in `setup.php`, add the version (compatibility and `download_url`) to `azuredevops.xml`, update this file, tag and publish a release with the `glpi-azuredevops-<version>.tar.bz2` archive.
 
+## 1.0.13
+- **What is added to a ticket after its work items were created is sent to them**, so developers who only work in Azure DevOps see it (it was a one-shot copy at the creation). For every work item of the ticket that is still followed:
+  - **followups, tasks and solutions become comments** of the work item: author, date, link to the ticket, HTML text with its inline images, *private* when they are; a task also shows its state and duration;
+  - **changes of the ticket become a summary comment**: title, description (the new one is quoted in full), status, priority, urgency, impact, category, time to resolve, with the old and the new value. The fields of the work item are never overwritten;
+  - **files** added to the ticket or to its followups, tasks and solutions are **attached** to the work item (each file once, within the maximum size of the *Work item creation* tab) and listed in the comment; the images of their texts are shown inline.
+- **Nothing is sent while the technician saves**: the GLPI hooks only queue the changes; a new automatic action, **PushToWorkItems** (every minute), sends them in order. When Azure DevOps cannot be reached or refuses the token, nothing is lost: the change is retried with a growing delay (2, 4, 8… minutes, at most one hour), the next changes of the same work item wait so the order is kept, and it is given up after 8 attempts (logged in `files/_log/azuredevops.log`).
+- **What the plugin writes itself** (traces of creation, followups and solution at closure) is not sent back.
+- New tab **After the creation** in *Setup > Plugins > Azure DevOps*: one switch for each kind of content (all on by default) and the state of the queue (waiting, sent, given up).
+- The comments use the *comments* API of Azure DevOps, only published as a preview (`api-version=7.1-preview.4`); attaching files to an existing work item needs the same right as creating one (*Edit work items in this node*).
+- The plugin now lives in the repository of Mint SA: `https://github.com/mint-sa/azuredevops` (homepage, logo and downloads of `azuredevops.xml`).
+- Update from 1.0.12: two tables are added (`glpi_plugin_azuredevops_outbox`, `glpi_plugin_azuredevops_documents`) and the automatic action is registered; nothing else changes. What was added to tickets before the update is not sent.
+
 ## 1.0.12
 - **The *Rights by profile* tab lists every profile.** It only listed the profiles of the standard interface, so a profile created afterwards did not show up when GLPI had given it the *simplified* interface, which is the default of a new profile. Those profiles cannot use the plugin (it is for technicians): they are now listed too, marked with their interface, with their boxes disabled and a note saying how to give them rights (set their interface to the standard one in *Administration > Profiles*). Rights are never stored for them, even by a forged request. Profiles of the standard interface, new ones included, are edited as before.
 - **The completion tab is called "When a work item is done"** (it was "… on Azure DevOps", in English and in French: "Quand un élément de travail est terminé"), as the card inside it. A new check makes sure that every tab and the card it shows have the same name, in every language.

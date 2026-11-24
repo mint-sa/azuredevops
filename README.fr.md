@@ -117,6 +117,18 @@ Onglet **Azure DevOps** du ticket :
 | Limite de débit (HTTP 429) | L'exécution s'arrête proprement et reprend à la suivante |
 | Échec pendant l'action sur le ticket | Tout est annulé ; l'élément reste « ouvert » et est retenté, sans doublon |
 
+## Après la création : ce qui est ajouté au ticket remonte dans Azure DevOps
+
+Les développeurs travaillent dans Azure DevOps, pas dans GLPI. Une fois l'élément créé (ou lié), ce qui est ajouté au ticket est donc envoyé à chacun de ses éléments **encore suivis** :
+
+| Dans GLPI | Dans Azure DevOps |
+|---|---|
+| Suivi, tâche, solution (publics ou privés) | Commentaire : auteur, date, lien vers le ticket, texte avec ses images, mention *privé* ; état et durée pour une tâche |
+| Modification du ticket (titre, description, statut, priorité, urgence, impact, catégorie, échéance) | Commentaire récapitulatif « ancienne valeur → nouvelle valeur », la nouvelle description citée en entier ; **les champs de l'élément ne sont jamais écrasés** |
+| Fichier ajouté au ticket ou à un suivi, une tâche, une solution | Pièce jointe de l'élément (chaque fichier une seule fois, dans la limite de taille de l'onglet *Création des éléments de travail*), citée dans le commentaire |
+
+Rien n'est envoyé pendant l'enregistrement : les modifications sont mises en file d'attente et l'action automatique **PushToWorkItems** les envoie chaque minute, dans l'ordre. Si Azure DevOps est injoignable ou refuse les identifiants, rien n'est perdu : l'envoi est retenté avec un délai croissant (jusqu'à une heure), puis abandonné après 8 tentatives. Ce que le plugin écrit lui-même (traces de création, suivis et solution de clôture) n'est pas renvoyé. L'onglet **Après la création** de la configuration permet de désactiver chaque type d'envoi et montre l'état de la file. Ce qui a été ajouté aux tickets avant l'installation de la 1.0.13 n'est pas envoyé.
+
 ## Informer le demandeur (non-techniciens)
 
 Les demandeurs ne voient jamais l'onglet Azure DevOps. Par défaut ils ne savent rien. Deux options ajoutent des **suivis publics neutres**, sans aucun détail Azure DevOps (ni projet, ni lien, ni développeur) :
@@ -140,8 +152,8 @@ Remplacez le dossier, videz le cache de GLPI (`php bin/console cache:clear`), pu
 
 ## Limites connues
 
-- Ticket → élément de travail uniquement ; les commentaires ne sont pas synchronisés. Un élément rouvert après avoir été terminé n'est plus suivi.
-- Les pièces jointes des suivis ne sont pas copiées (seulement celles du ticket et les images de sa description). Les pull requests ne sont pas affichées.
+- GLPI → Azure DevOps uniquement : les commentaires écrits dans Azure DevOps ne remontent pas dans GLPI. La modification ou la suppression d'un suivi déjà envoyé n'est pas répercutée. Un élément rouvert après avoir été terminé n'est plus suivi.
+- Les pull requests ne sont pas affichées.
 - Délai de détection d'environ 5 minutes (interrogation périodique, pas de service hook).
 - Azure DevOps Services (`dev.azure.com`). Azure DevOps Server (sur site) a une autre structure d'URL et n'est pas pris en charge.
 - Les applications Entra se connectent avec un **secret client** (les certificats et les identifiants fédérés ne sont pas pris en charge).

@@ -73,6 +73,10 @@ msgid "Azure DevOps did not return the created work item."
 msgstr ""
 
 #: src/AdoClient.php
+msgid "Azure DevOps did not return the created comment."
+msgstr ""
+
+#: src/AdoClient.php
 msgid "Cannot read file %s"
 msgstr ""
 
@@ -98,6 +102,10 @@ msgstr ""
 
 #: src/ConfigTabs.php
 msgid "Work item creation"
+msgstr ""
+
+#: src/ConfigTabs.php
+msgid "After the creation"
 msgstr ""
 
 #: src/ConfigTabs.php
@@ -346,6 +354,90 @@ msgstr ""
 
 #: src/Link.php
 msgid "The ticket is solved or closed: no action is possible on its Azure DevOps work items."
+msgstr ""
+
+#: src/Outbox.php
+msgid "Send to Azure DevOps what is added to the tickets (followups, changes, documents)"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Maximum number of changes sent per run"
+msgstr ""
+
+#: src/Outbox.php
+msgid "The work item is no longer followed."
+msgstr ""
+
+#: src/Outbox.php
+msgid "Followup added in GLPI by %1$s on %2$s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Followup added in GLPI on %s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Task added in GLPI by %1$s on %2$s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Task added in GLPI on %s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Solution added in GLPI by %1$s on %2$s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Solution added in GLPI on %s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "private"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Ticket %1$s changed in GLPI by %2$s on %3$s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Ticket %1$s changed in GLPI on %2$s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "New description of the ticket:"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Document added to ticket %1$s in GLPI by %2$s"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Document added to ticket %s in GLPI"
+msgstr ""
+
+#: src/Outbox.php
+msgid "not copied: file not available"
+msgstr ""
+
+#: src/Outbox.php
+msgid "not copied: larger than %d MB"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Attachments:"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Title"
+msgstr ""
+
+#: src/Outbox.php
+msgid "Time to resolve"
+msgstr ""
+
+#: src/Outbox.php
+msgid "(truncated)"
 msgstr ""
 
 #: src/Project.php
@@ -640,6 +732,50 @@ msgstr ""
 
 #: templates/config/rights.html.twig
 msgid "Save the rights"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "What is added to a ticket once its work items exist is sent to the work items that are still followed, so the developers see it in Azure DevOps. The fields of the work items are never overwritten: everything is added as comments and attachments."
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Send the followups, tasks and solutions as comments (private ones included, marked as such)"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Report the changes of the ticket (title, description, status, priority, category...) in a summary comment"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Copy the files added to the ticket or to its followups, and the images of their texts, to Azure DevOps"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "The maximum attachment size is the one set in the « Work item creation » tab."
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "What the plugin writes itself on the ticket (creation and closure followups, solution) is not sent back."
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Waiting to be sent"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Sent every minute by the automatic action « PushToWorkItems ». When Azure DevOps cannot be reached, the sending is retried with a growing delay."
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Waiting:"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Sent (last 30 days):"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Given up after several attempts (last 30 days):"
 msgstr ""
 
 #: templates/project/access.html.twig

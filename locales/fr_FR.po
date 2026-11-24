@@ -73,6 +73,10 @@ msgid "Azure DevOps did not return the created work item."
 msgstr "Azure DevOps n'a pas renvoyé l'élément de travail créé."
 
 #: src/AdoClient.php
+msgid "Azure DevOps did not return the created comment."
+msgstr "Azure DevOps n'a pas renvoyé le commentaire créé."
+
+#: src/AdoClient.php
 msgid "Cannot read file %s"
 msgstr "Impossible de lire le fichier %s"
 
@@ -99,6 +103,10 @@ msgstr "Projets Azure DevOps"
 #: src/ConfigTabs.php
 msgid "Work item creation"
 msgstr "Création des éléments de travail"
+
+#: src/ConfigTabs.php
+msgid "After the creation"
+msgstr "Après la création"
 
 #: src/ConfigTabs.php
 msgid "When a work item is done"
@@ -347,6 +355,90 @@ msgstr "L'élément de travail existe sur Azure DevOps (%s) mais n'a pas pu êtr
 #: src/Link.php
 msgid "The ticket is solved or closed: no action is possible on its Azure DevOps work items."
 msgstr "Le ticket est résolu ou clos : aucune action n'est possible sur ses éléments de travail Azure DevOps."
+
+#: src/Outbox.php
+msgid "Send to Azure DevOps what is added to the tickets (followups, changes, documents)"
+msgstr "Envoyer à Azure DevOps ce qui est ajouté aux tickets (suivis, modifications, documents)"
+
+#: src/Outbox.php
+msgid "Maximum number of changes sent per run"
+msgstr "Nombre maximal de modifications envoyées par exécution"
+
+#: src/Outbox.php
+msgid "The work item is no longer followed."
+msgstr "L'élément de travail n'est plus suivi."
+
+#: src/Outbox.php
+msgid "Followup added in GLPI by %1$s on %2$s"
+msgstr "Suivi ajouté dans GLPI par %1$s le %2$s"
+
+#: src/Outbox.php
+msgid "Followup added in GLPI on %s"
+msgstr "Suivi ajouté dans GLPI le %s"
+
+#: src/Outbox.php
+msgid "Task added in GLPI by %1$s on %2$s"
+msgstr "Tâche ajoutée dans GLPI par %1$s le %2$s"
+
+#: src/Outbox.php
+msgid "Task added in GLPI on %s"
+msgstr "Tâche ajoutée dans GLPI le %s"
+
+#: src/Outbox.php
+msgid "Solution added in GLPI by %1$s on %2$s"
+msgstr "Solution ajoutée dans GLPI par %1$s le %2$s"
+
+#: src/Outbox.php
+msgid "Solution added in GLPI on %s"
+msgstr "Solution ajoutée dans GLPI le %s"
+
+#: src/Outbox.php
+msgid "private"
+msgstr "privé"
+
+#: src/Outbox.php
+msgid "Ticket %1$s changed in GLPI by %2$s on %3$s"
+msgstr "Ticket %1$s modifié dans GLPI par %2$s le %3$s"
+
+#: src/Outbox.php
+msgid "Ticket %1$s changed in GLPI on %2$s"
+msgstr "Ticket %1$s modifié dans GLPI le %2$s"
+
+#: src/Outbox.php
+msgid "New description of the ticket:"
+msgstr "Nouvelle description du ticket :"
+
+#: src/Outbox.php
+msgid "Document added to ticket %1$s in GLPI by %2$s"
+msgstr "Document ajouté au ticket %1$s dans GLPI par %2$s"
+
+#: src/Outbox.php
+msgid "Document added to ticket %s in GLPI"
+msgstr "Document ajouté au ticket %s dans GLPI"
+
+#: src/Outbox.php
+msgid "not copied: file not available"
+msgstr "non copié : fichier indisponible"
+
+#: src/Outbox.php
+msgid "not copied: larger than %d MB"
+msgstr "non copié : plus de %d Mo"
+
+#: src/Outbox.php
+msgid "Attachments:"
+msgstr "Pièces jointes :"
+
+#: src/Outbox.php
+msgid "Title"
+msgstr "Titre"
+
+#: src/Outbox.php
+msgid "Time to resolve"
+msgstr "Temps de résolution"
+
+#: src/Outbox.php
+msgid "(truncated)"
+msgstr "(tronqué)"
 
 #: src/Project.php
 msgid "Project not found."
@@ -641,6 +733,50 @@ msgstr "Il faut le droit de modification sur les profils pour changer ces droits
 #: templates/config/rights.html.twig
 msgid "Save the rights"
 msgstr "Enregistrer les droits"
+
+#: templates/config/sync.html.twig
+msgid "What is added to a ticket once its work items exist is sent to the work items that are still followed, so the developers see it in Azure DevOps. The fields of the work items are never overwritten: everything is added as comments and attachments."
+msgstr "Ce qui est ajouté à un ticket une fois ses éléments de travail créés est envoyé aux éléments encore suivis, pour que les développeurs le voient dans Azure DevOps. Les champs des éléments de travail ne sont jamais écrasés : tout est ajouté sous forme de commentaires et de pièces jointes."
+
+#: templates/config/sync.html.twig
+msgid "Send the followups, tasks and solutions as comments (private ones included, marked as such)"
+msgstr "Envoyer les suivis, tâches et solutions en commentaires (y compris les privés, signalés comme tels)"
+
+#: templates/config/sync.html.twig
+msgid "Report the changes of the ticket (title, description, status, priority, category...) in a summary comment"
+msgstr "Signaler les modifications du ticket (titre, description, statut, priorité, catégorie…) dans un commentaire récapitulatif"
+
+#: templates/config/sync.html.twig
+msgid "Copy the files added to the ticket or to its followups, and the images of their texts, to Azure DevOps"
+msgstr "Copier dans Azure DevOps les fichiers ajoutés au ticket ou à ses suivis, et les images de leurs textes"
+
+#: templates/config/sync.html.twig
+msgid "The maximum attachment size is the one set in the « Work item creation » tab."
+msgstr "La taille maximale des pièces jointes est celle réglée dans l'onglet « Création des éléments de travail »."
+
+#: templates/config/sync.html.twig
+msgid "What the plugin writes itself on the ticket (creation and closure followups, solution) is not sent back."
+msgstr "Ce que le plugin écrit lui-même sur le ticket (suivis de création et de clôture, solution) n'est pas renvoyé."
+
+#: templates/config/sync.html.twig
+msgid "Waiting to be sent"
+msgstr "En attente d'envoi"
+
+#: templates/config/sync.html.twig
+msgid "Sent every minute by the automatic action « PushToWorkItems ». When Azure DevOps cannot be reached, the sending is retried with a growing delay."
+msgstr "Envoyé chaque minute par l'action automatique « PushToWorkItems ». Si Azure DevOps est injoignable, l'envoi est retenté avec un délai croissant."
+
+#: templates/config/sync.html.twig
+msgid "Waiting:"
+msgstr "En attente :"
+
+#: templates/config/sync.html.twig
+msgid "Sent (last 30 days):"
+msgstr "Envoyés (30 derniers jours) :"
+
+#: templates/config/sync.html.twig
+msgid "Given up after several attempts (last 30 days):"
+msgstr "Abandonnés après plusieurs tentatives (30 derniers jours) :"
 
 #: templates/project/access.html.twig
 msgid "Back to the configuration"

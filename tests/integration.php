@@ -863,6 +863,119 @@ $DB->delete('glpi_profilerights', ['profiles_id' => [$pcid, $phid]]);
 (new Profile())->delete(['id' => $pcid], true); (new Profile())->delete(['id' => $phid], true);
 ok('probe profiles removed', countElementsInTable('glpi_profiles', ['name' => ['LIKE', 'ado_probe_%']]) === 0);
 
+echo "== After the creation: followups, tasks, solutions, changes and documents sent to Azure DevOps\n";
+use GlpiPlugin\Azuredevops\Outbox;
+$outbox = fn(int $tid, ?string $state = null) => array_values(iterator_to_array($DB->request(['FROM' => Outbox::TABLE, 'WHERE' => ['tickets_id' => $tid] + ($state !== null ? ['state' => $state] : []), 'ORDER' => 'id'])));
+$comments = fn(int $wid) => item($wid)['comments'] ?? [];
+$tmpfile = function (string $name, string $data): string { file_put_contents(GLPI_TMP_DIR . '/' . $name, $data); return $name; };
+Settings::save(['push_followups' => '1', 'push_ticket_changes' => '1', 'push_documents' => '1', 'max_attachment_mb' => '10']);
+
+$ts = newTicket('sync after creation', '<p>first description</p>');
+$rs = Link::createFromTicket($ts, $toto, 2, 0, '', true, 'private');
+$ws = (int) $rs['link']->fields['workitem_id'];
+ok('the trace followup written by the plugin is not queued', $outbox($ts->getID()) === []);
+
+// A followup with a file and an inline image, by a technician
+$img = new Document();
+$imgid = $img->add(['name' => 'shot', 'entities_id' => 0, '_filename' => [$tmpfile('shot.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='))], '_prefix_filename' => ['']]);
+$fu = new ITILFollowup();
+$fuid = $fu->add(['itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'users_id' => 2, 'is_private' => 0,
+    'content' => '<p>Le client précise <b>le contexte</b></p><p><img src="/front/document.send.php?docid=' . $imgid . '&amp;itemtype=Ticket&amp;items_id=' . $ts->getID() . '" alt="capture"></p>',
+    '_filename' => [$tmpfile('logs.txt', str_repeat("ligne de log\n", 50))], '_prefix_filename' => ['']]);
+ok('followup added', $fuid > 0);
+$queued = $outbox($ts->getID());
+ok('one change queued per open work item, nothing sent while saving', count($queued) === 1 && $queued[0]['kind'] === 'followup' && $queued[0]['state'] === 'pending' && $comments($ws) === [], json_encode($queued));
+
+$fu2 = new ITILFollowup();
+$fu2->add(['itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'users_id' => 2, 'is_private' => 1, 'content' => '<p>note interne</p>']);
+$before = count(item($ws)['relations'] ?? []);
+$st = Outbox::run();
+$c = $comments($ws);
+ok('the cron sends the followups as comments, in order', $st['sent'] === 2 && count($c) === 2, json_encode($st));
+ok('comment: author, date, link to the ticket, text', str_contains($c[0], 'Followup added in GLPI by') && str_contains($c[0], 'ticket.form.php?id=' . $ts->getID()) && str_contains($c[0], 'le contexte'), $c[0] ?? '');
+ok('comment: the inline image points to its copy in Azure DevOps', (bool) preg_match('#<img[^>]+src="http://127\.0\.0\.1:8098/acme/_apis/wit/attachments/#', $c[0]), $c[0] ?? '');
+ok('comment: the attached file is listed with its link', str_contains($c[0], 'Attachments:') && str_contains($c[0], 'logs.txt</a>'), $c[0] ?? '');
+$rels = array_values(array_filter(item($ws)['relations'] ?? [], fn($r) => $r['rel'] === 'AttachedFile'));
+ok('the file of the followup is attached to the work item (not the inline image)', count(item($ws)['relations']) === $before + 1 && count(array_filter($rels, fn($r) => ($r['attributes']['comment'] ?? '') === 'logs.txt')) === 1, json_encode($rels));
+ok('a private followup is sent too, marked as private', str_contains($c[1], 'note interne') && str_contains($c[1], 'private'), $c[1] ?? '');
+ok('the comments API is called in its preview version', count(array_filter(requests('/comments'), fn($r) => str_contains($r['query'], 'api-version=7.1-preview.4'))) === 2);
+ok('rows marked as sent', count($outbox($ts->getID(), 'sent')) === 2);
+
+echo "== After the creation: changes of the ticket\n";
+$ts->update(['id' => $ts->getID(), 'priority' => 5, 'name' => 'sync after creation (renamed)', 'content' => '<p>second description</p>']);
+$ts->getFromDB($ts->getID());
+Outbox::run();
+$c = $comments($ws);
+$last = end($c);
+ok('one summary comment for the changes of the ticket', count($c) === 3 && str_contains($last, 'changed in GLPI by'), $last);
+ok('summary: old and new values', str_contains($last, 'Priority') && str_contains($last, '→') && str_contains($last, 'sync after creation (renamed)'), $last);
+ok('summary: the new description', str_contains($last, 'New description of the ticket:') && str_contains($last, 'second description'), $last);
+ok('the fields of the work item are not overwritten', item($ws)['fields']['System.Title'] === '[GLPI #' . $ts->getID() . '] sync after creation');
+$ts->update(['id' => $ts->getID(), 'date_mod' => date('Y-m-d H:i:s'), 'actiontime' => 600]);
+ok('a change of an unwatched field queues nothing', count($outbox($ts->getID(), 'pending')) === 0);
+
+echo "== After the creation: tasks, solution, documents\n";
+(new TicketTask())->add(['tickets_id' => $ts->getID(), 'users_id' => 2, 'content' => '<p>analyse du problème</p>', 'state' => Planning::TODO, 'actiontime' => 1800, 'is_private' => 1]);
+$docid = (new Document())->add(['name' => 'spec', 'entities_id' => 0, '_filename' => [$tmpfile('spec.pdf', '%PDF-1.4 fake')], '_prefix_filename' => ['']]);
+(new Document_Item())->add(['documents_id' => $docid, 'itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'entities_id' => 0]);
+(new Document_Item())->add(['documents_id' => $docid, 'itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'entities_id' => 0, 'is_recursive' => 1]);
+ok('a document is queued only once per work item', count(array_filter($outbox($ts->getID(), 'pending'), fn($r) => $r['kind'] === 'document')) === 1);
+(new ITILSolution())->add(['itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'users_id' => 2, 'content' => '<p>correctif livré</p>']);
+Outbox::run();
+$c = array_slice($comments($ws), 3);
+ok('task, document, solution and status change sent', count($c) === 4, json_encode($c));
+ok('task: marked as task, with its state and duration', str_contains($c[0] ?? '', 'Task added in GLPI by') && str_contains($c[0] ?? '', 'analyse du probl') && str_contains($c[0] ?? '', '30 minutes'), $c[0] ?? '');
+ok('document added to the ticket: attached and announced', str_contains($c[1] ?? '', 'spec.pdf') && count(array_filter(item($ws)['relations'], fn($r) => ($r['attributes']['comment'] ?? '') === 'spec.pdf')) === 1, $c[1] ?? '');
+ok('solution sent', str_contains(implode('', $c), 'Solution added in GLPI by') && str_contains(implode('', $c), 'correctif livr'));
+ok('status change reported', str_contains(implode('', $c), 'Status') && str_contains(implode('', $c), 'Solved'));
+$uploads = count(requests('_apis/wit/attachments'));
+
+echo "== After the creation: failures are retried, in order\n";
+$ts->update(['id' => $ts->getID(), 'status' => Ticket::ASSIGNED]);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'users_id' => 2, 'content' => '<p>after the outage</p>']);
+mock('/_mock/fail_comments', ['count' => 1]);
+$n = count($comments($ws));
+$st = Outbox::run();
+$rows = $outbox($ts->getID(), 'pending');
+ok('Azure DevOps down: nothing lost, retried later', $st['retried'] === 1 && count($rows) === 2 && (int) $rows[0]['attempts'] === 1 && $rows[0]['date_next_try'] !== null && count($comments($ws)) === $n, json_encode($st));
+ok('the next changes of the same work item wait (order kept)', (int) $rows[1]['attempts'] === 0);
+$DB->update(Outbox::TABLE, ['date_next_try' => null], ['tickets_id' => $ts->getID()]);
+Outbox::run();
+$c = $comments($ws);
+ok('sent at the next run, in order', count($c) === $n + 2 && str_contains($c[$n], 'Status') && str_contains($c[$n + 1], 'after the outage'), json_encode(array_slice($c, $n)));
+$DB->update(Outbox::TABLE, ['attempts' => 7, 'state' => 'pending'], ['id' => $rows[0]['id']]);
+mock('/_mock/fail_comments', ['count' => 1]);
+Outbox::run();
+ok('given up after 8 attempts', $outbox($ts->getID(), 'failed') !== [] && Outbox::counters()['failed'] >= 1);
+ok('files already copied are not uploaded again', count(requests('_apis/wit/attachments')) === $uploads);
+
+echo "== After the creation: what the plugin writes itself is not sent back\n";
+$q = count($outbox($ts->getID()));
+mock('/_mock/state', ['id' => $ws, 'state' => 'Closed', 'by' => 'Jane Dev']);
+Settings::save(['close_solve_ticket' => '1', 'close_followup' => '1']);
+runCron();
+login();
+ok('closure: followup and solution added by the plugin...', status($ts->getID()) === Ticket::SOLVED && linkOf((int) $rs['link']->getID())['state'] === Link::STATE_CLOSED);
+ok('...and nothing queued for Azure DevOps', count($outbox($ts->getID())) === $q, json_encode(array_slice($outbox($ts->getID()), $q)));
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $ts->getID(), 'users_id' => 2, 'content' => '<p>too late</p>']);
+ok('a work item that is no longer followed gets nothing', count($outbox($ts->getID())) === $q);
+Settings::save(['close_solve_ticket' => '0']);
+
+echo "== After the creation: settings\n";
+$tn = newTicket('sync disabled');
+$rn = Link::createFromTicket($tn, $toto, 2, 0, '', true, 'none');
+Settings::save(['push_followups' => '0', 'push_ticket_changes' => '0', 'push_documents' => '0']);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $tn->getID(), 'users_id' => 2, 'content' => '<p>not sent</p>']);
+$tn->update(['id' => $tn->getID(), 'priority' => 2]);
+ok('everything can be switched off', $outbox($tn->getID()) === []);
+Settings::save(['push_followups' => '1', 'push_ticket_changes' => '1', 'push_documents' => '1']);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $tn->getID(), 'users_id' => 2, 'content' => '<p>sent</p>']);
+mock('/_mock/delete', ['id' => (int) $rn['link']->fields['workitem_id']]);
+$st = Outbox::run();
+ok('a deleted work item: retried (the check of the work items will declare it missing)', $st['retried'] === 1);
+$tn->delete(['id' => $tn->getID()], true);
+ok('purge of the ticket: its queue is emptied', $outbox($tn->getID()) === []);
+
 echo "== Clean-up: purge, projects, groups\n";
 $tid = $tv->getID();
 $tv->delete(['id' => $tid], true);

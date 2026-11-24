@@ -37,12 +37,14 @@ final class ConfigController extends AbstractController
         'closure'  => ['close_followup', 'close_followup_private', 'notify_requester_close_text', 'solutiontypes_id',
             'solution_template', 'actor_users_id'],
         'advanced' => ['api_base_url', 'entra_authority'],
+        'sync'     => ['push_followups', 'push_ticket_changes', 'push_documents'],
     ];
 
     /** Check boxes (absent from the POST when unticked) and numbers of each tab. */
     private const FLAGS = [
         'creation' => ['include_people', 'upload_attachments', 'creation_followup', 'creation_followup_private', 'notify_requester'],
         'closure'  => ['close_followup', 'close_followup_private'],
+        'sync'     => ['push_followups', 'push_ticket_changes', 'push_documents'],
     ];
     private const NUMBERS = [
         'creation' => ['max_attachment_mb'],

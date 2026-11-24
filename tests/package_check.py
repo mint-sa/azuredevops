@@ -25,7 +25,7 @@ text = lambda el: ''.join(n.data for n in el.childNodes if n.nodeType in (3, 4))
 check('the plugin name is in <name> (and not in a misspelt tag)', len(tag('name')) == 1 and text(tag('name')[0]) == 'Azure DevOps' and not tag('n'))
 check('<key> is the plugin directory', len(tag('key')) == 1 and text(tag('key')[0]) == 'azuredevops')
 logo = text(tag('logo')[0]) if tag('logo') else ''
-check('<logo> points to logo.png of the repository (raw.githubusercontent.com, like the other plugins)', re.fullmatch(r'https://raw\.githubusercontent\.com/boscorelly/azuredevops/main/logo\.png', logo) is not None, logo)
+check('<logo> points to logo.png of the repository (raw.githubusercontent.com, like the other plugins)', re.fullmatch(r'https://raw\.githubusercontent\.com/mint-sa/azuredevops/main/logo\.png', logo) is not None, logo)
 check('<logo> comes right after <state>, as in the reference plugins', [c.tagName for c in top.childNodes if c.nodeType == 1][2:4] == ['state', 'logo'])
 png = os.path.join(root, 'logo.png')   # GLPI serves the logo of a plugin from this exact file name
 data = open(png, 'rb').read() if os.path.exists(png) else b''

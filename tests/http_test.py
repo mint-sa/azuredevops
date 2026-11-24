@@ -106,9 +106,9 @@ s_p, prof, _ = a.req('/front/profile.form.php?id=4')
 vertical = "class='d-flex card-tabs flex-column flex-md-row vertical'"
 check('same layout as GLPI\'s own administration pages (the profile page): vertical tabs on the left', s == 200 and vertical in page and vertical in prof and "id='tabspanel'" in page and 'flex-md-column' in page, str(s))
 labels = dict(tab_labels(page, 'ConfigTabs'))
-expected = [('Azure DevOps projects', 'Projets Azure DevOps'), ('Work item creation', "Création des éléments de travail"), ('When a work item is done', 'Quand un élément de travail est terminé'), ('Advanced', 'Avancé'), ('Rights by profile', 'Droits par profil')]
+expected = {'1': ('Azure DevOps projects', 'Projets Azure DevOps'), '2': ('Work item creation', "Création des éléments de travail"), '6': ('After the creation', 'Après la création'), '3': ('When a work item is done', 'Quand un élément de travail est terminé'), '4': ('Advanced', 'Avancé'), '5': ('Rights by profile', 'Droits par profil')}
 check('the completion tab is called "When a work item is done" / "Quand un élément de travail est terminé", without "on Azure DevOps"', 'sur Azure DevOps' not in labels.get('3', '') and 'on Azure DevOps' not in labels.get('3', '') and labels.get('3') in ('When a work item is done', 'Quand un élément de travail est terminé'), labels.get('3'))
-check('one tab per zone of settings: projects, creation, completion, advanced, rights', list(labels) == ['1', '2', '3', '4', '5'] and all(labels[str(i + 1)] in pair for i, pair in enumerate(expected)), str(labels))
+check('one tab per zone of settings: projects, creation, after the creation, completion, advanced, rights', list(labels) == ['1', '2', '6', '3', '4', '5'] and all(labels[k] in pair for k, pair in expected.items()), str(labels))
 check('the old full page is gone: nothing but the tabs on the page itself', 'name="title_template"' not in page and 'name="profiles[]"' not in page)
 s1, c1 = config_tab(a, 1); s2, c2 = config_tab(a, 2); s3, c3 = config_tab(a, 3); s4, c4 = config_tab(a, 4); s5, c5 = config_tab(a, 5)
 check('every tab loads', (s1, s2, s3, s4, s5) == (200,) * 5 and all(len(c) > 200 for c in (c1, c2, c3, c4, c5)))
@@ -157,6 +157,12 @@ s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 
 check('completion tab: an unknown choice for the requester refuses the form', setting('close_solve_ticket') in ('0', ''))
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 2)[1], f'{P}/Config'), '_tab': 'creation', 'title_template': title0, 'include_people': '1', 'upload_attachments': '1', 'max_attachment_mb': '10', 'creation_followup': '1', 'creation_followup_private': '1', 'notify_requester_text': ''})
 check('creation tab: back to its original values', setting('title_template') == title0 and setting('include_people') == '1')
+s6, c6 = config_tab(a, 6)
+check('after-the-creation tab: its three switches and the state of the queue', s6 == 200 and all(f'name="push_{n}"' in c6 for n in ('followups', 'ticket_changes', 'documents')) and either(c6, 'Waiting to be sent', 'En attente d') and 'PushToWorkItems' in c6, text(c6)[:200])
+s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(c6, f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_documents': '1', 'title_template': 'NOT HERE'})
+check('after-the-creation tab: a switch left unticked is saved as off, the other tabs are untouched', s_ in (302, 303) and setting('push_ticket_changes') == '0' and setting('push_followups') == '1' and setting('title_template') == title0, str(s_))
+s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 6)[1], f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_ticket_changes': '1', 'push_documents': '1'})
+check('after-the-creation tab: back to everything on', setting('push_ticket_changes') == '1')
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(c4, f'{P}/Config'), '_tab': 'nope', 'title_template': 'x'})
 check('an unknown tab saves nothing', setting('title_template') == title0)
 

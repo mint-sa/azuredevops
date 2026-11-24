@@ -56,7 +56,7 @@ def tab_labels(php, constants):
 def card_title(path):
     m = re.search(r'<h3 class="card-title">\{\{ __\(\'((?:[^\'\\]|\\.)*)\', \'azuredevops\'\) \}\}</h3>', open(path, encoding='utf-8').read())
     return m.group(1) if m else None
-for php, constants, folder in (('src/ConfigTabs.php', ['projects', 'creation', 'closure', 'advanced', 'rights'], 'config'),
+for php, constants, folder in (('src/ConfigTabs.php', ['projects', 'creation', 'sync', 'closure', 'advanced', 'rights'], 'config'),
                                ('src/ProjectTabs.php', ['connection', 'work_items', 'fields', 'access'], 'project')):
     labels = tab_labels(php, constants)
     check(f'{folder}: every tab has its label', list(labels) == constants, labels)

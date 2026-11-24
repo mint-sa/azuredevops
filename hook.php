@@ -7,6 +7,7 @@
  */
 
 use GlpiPlugin\Azuredevops\Link;
+use GlpiPlugin\Azuredevops\Outbox;
 use GlpiPlugin\Azuredevops\Project;
 use GlpiPlugin\Azuredevops\ProjectAccess;
 use GlpiPlugin\Azuredevops\Settings;
@@ -149,6 +150,48 @@ function plugin_azuredevops_install(): bool
         }
     }
 
+    // 1.0.13: what is added to a ticket after the creation of its work items, waiting to be sent to Azure DevOps.
+    if (!$DB->tableExists(Outbox::TABLE)) {
+        $migration->displayMessage('Installing ' . Outbox::TABLE);
+        $DB->doQuery(
+            "CREATE TABLE `" . Outbox::TABLE . "` (
+                `id`            INT {$key_sign} NOT NULL AUTO_INCREMENT,
+                `tickets_id`    INT {$key_sign} NOT NULL DEFAULT '0',
+                `links_id`      INT {$key_sign} NOT NULL DEFAULT '0',
+                `kind`          VARCHAR(16) NOT NULL DEFAULT '',
+                `items_id`      INT {$key_sign} NOT NULL DEFAULT '0',
+                `payload`       MEDIUMTEXT DEFAULT NULL,
+                `users_id`      INT {$key_sign} NOT NULL DEFAULT '0',
+                `state`         VARCHAR(16) NOT NULL DEFAULT 'pending',
+                `attempts`      INT {$key_sign} NOT NULL DEFAULT '0',
+                `last_error`    TEXT DEFAULT NULL,
+                `date_creation` TIMESTAMP NULL DEFAULT NULL,
+                `date_next_try` TIMESTAMP NULL DEFAULT NULL,
+                `date_sent`     TIMESTAMP NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                KEY `state_next` (`state`, `date_next_try`),
+                KEY `links_id` (`links_id`),
+                KEY `tickets_id` (`tickets_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collate} ROW_FORMAT=DYNAMIC"
+        );
+    }
+    // 1.0.13: the GLPI documents already copied to a work item (uploaded once, attached once).
+    if (!$DB->tableExists(Outbox::DOCS_TABLE)) {
+        $migration->displayMessage('Installing ' . Outbox::DOCS_TABLE);
+        $DB->doQuery(
+            "CREATE TABLE `" . Outbox::DOCS_TABLE . "` (
+                `id`            INT {$key_sign} NOT NULL AUTO_INCREMENT,
+                `links_id`      INT {$key_sign} NOT NULL DEFAULT '0',
+                `documents_id`  INT {$key_sign} NOT NULL DEFAULT '0',
+                `ado_url`       VARCHAR(1024) NOT NULL DEFAULT '',
+                `is_attached`   TINYINT NOT NULL DEFAULT '0',
+                `date_creation` TIMESTAMP NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `unicity` (`links_id`, `documents_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collate} ROW_FORMAT=DYNAMIC"
+        );
+    }
+
     // Future schema changes go here, written as "if the column/table is missing, add it"
     // (use $DB->fieldExists() / $migration->addField()): GLPI gives no "previous version" to the
     // install function, so each step must detect by itself whether it is needed.
@@ -200,6 +243,19 @@ function plugin_azuredevops_install(): bool
         ]
     );
 
+    // ---- Automatic action: send what is added to the tickets, every minute ---------
+    CronTask::register(
+        Outbox::class,
+        'PushToWorkItems',
+        MINUTE_TIMESTAMP,
+        [
+            'comment' => 'Send to the Azure DevOps work items what is added to their tickets (followups, tasks, solutions, changes, documents)',
+            'mode'    => CronTask::MODE_EXTERNAL,
+            'state'   => CronTask::STATE_WAITING,
+            'param'   => Outbox::DEFAULT_BATCH_SIZE,
+        ]
+    );
+
     $migration->executeMigration();
 
     return true;
@@ -213,7 +269,7 @@ function plugin_azuredevops_uninstall(): bool
     $migration = new Migration(PLUGIN_AZUREDEVOPS_VERSION);
     $migration->displayMessage('Uninstalling Azure DevOps');
 
-    foreach ([Link::getTable(), ProjectAccess::TABLE_USERS, ProjectAccess::TABLE_GROUPS, Project::getTable()] as $table) {
+    foreach ([Outbox::TABLE, Outbox::DOCS_TABLE, Link::getTable(), ProjectAccess::TABLE_USERS, ProjectAccess::TABLE_GROUPS, Project::getTable()] as $table) {
         $migration->dropTable($table);
     }
     $migration->executeMigration();

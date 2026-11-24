@@ -12,10 +12,11 @@
 
 use Glpi\Plugin\Hooks;
 use GlpiPlugin\Azuredevops\Link;
+use GlpiPlugin\Azuredevops\Outbox;
 use GlpiPlugin\Azuredevops\Profile as PluginProfile;
 use GlpiPlugin\Azuredevops\ProjectAccess;
 
-define('PLUGIN_AZUREDEVOPS_VERSION', '1.0.12');
+define('PLUGIN_AZUREDEVOPS_VERSION', '1.0.13');
 
 // Minimal GLPI version, inclusive
 define('PLUGIN_AZUREDEVOPS_MIN_GLPI', '11.0.0');
@@ -47,6 +48,17 @@ function plugin_init_azuredevops(): void
     // Language fallback: English when the plugin has no catalogue for the user's language.
     $PLUGIN_HOOKS[Hooks::POST_INIT]['azuredevops'] = 'plugin_azuredevops_post_init';
 
+    // What is added to a ticket after its work items were created is queued for Azure DevOps (see Outbox).
+    $PLUGIN_HOOKS[Hooks::ITEM_ADD]['azuredevops'] = [
+        'ITILFollowup'  => [Outbox::class, 'onFollowupAdd'],
+        'TicketTask'    => [Outbox::class, 'onTaskAdd'],
+        'ITILSolution'  => [Outbox::class, 'onSolutionAdd'],
+        'Document_Item' => [Outbox::class, 'onDocumentItemAdd'],
+    ];
+    $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['azuredevops'] = [
+        'Ticket' => [Outbox::class, 'onTicketUpdate'],
+    ];
+
     // Clean-up when GLPI objects are purged.
     $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['azuredevops'] = [
         'Ticket' => [Link::class, 'cleanForTicket'],
@@ -65,7 +77,7 @@ function plugin_version_azuredevops(): array
         'version'  => PLUGIN_AZUREDEVOPS_VERSION,
         'author'   => 'Azure DevOps plugin contributors',
         'license'  => 'AGPL-3.0-or-later',
-        'homepage' => 'https://github.com/boscorelly/azuredevops',
+        'homepage' => 'https://github.com/mint-sa/azuredevops',
         'requirements' => [
             'glpi' => [
                 'min' => PLUGIN_AZUREDEVOPS_MIN_GLPI,

@@ -534,13 +534,14 @@ class Link extends CommonDBTM
         $label = htmlspecialchars(self::label($link->fields), ENT_QUOTES, 'UTF-8');
 
         try {
-            (new ITILFollowup())->add([
+            // Written by the plugin: not sent back to Azure DevOps.
+            Outbox::muted(static fn() => (new ITILFollowup())->add([
                 'itemtype'   => 'Ticket',
                 'items_id'   => $ticket->getID(),
                 'content'    => '<p>' . sprintf($format, '<a href="' . $url . '">' . $label . '</a>') . '</p>',
                 'is_private' => $private ? 1 : 0,
                 'users_id'   => $users_id,
-            ]);
+            ]));
         } catch (\Throwable $e) {
             // Traceability only: never fail the creation because of it.
             Toolbox::logInFile('azuredevops', 'Trace followup failed: ' . $e->getMessage() . "\n");
@@ -587,6 +588,7 @@ class Link extends CommonDBTM
      */
     public static function cleanForTicket(Ticket $ticket): void
     {
+        Outbox::cleanForTicket($ticket); // first: it needs the links
         (new self())->deleteByCriteria(['tickets_id' => $ticket->getID()], true);
     }
 }

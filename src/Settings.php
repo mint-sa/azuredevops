@@ -41,6 +41,10 @@ final class Settings
         'solutiontypes_id'       => '0',
         'solution_template'      => '',
         'actor_users_id'         => '0',
+        // After the creation (1.0.13): what is added to the ticket is sent to its open work items
+        'push_followups'         => '1',  // followups, tasks and solutions => comments
+        'push_ticket_changes'    => '1',  // title, description, priority, status... => summary comment
+        'push_documents'         => '1',  // files (of the ticket, of its followups...) and inline images => attachments
     ];
 
     /**

@@ -448,13 +448,14 @@ final class Sync
             return;
         }
 
-        $id = (new ITILFollowup())->add([
+        // Written by the plugin: not sent back to Azure DevOps.
+        $id = Outbox::muted(static fn() => (new ITILFollowup())->add([
             'itemtype'   => 'Ticket',
             'items_id'   => $tickets_id,
             'content'    => $html,
             'is_private' => $private ? 1 : 0,
             'users_id'   => $users_id,
-        ]);
+        ]));
 
         if ($id === false) {
             $msg = sprintf('Could not add followup to ticket %d', $tickets_id);
@@ -496,7 +497,7 @@ final class Sync
             $input['solutiontypes_id'] = (int) $settings['solutiontypes_id'];
         }
 
-        if ((new ITILSolution())->add($input) === false) {
+        if (Outbox::muted(static fn() => (new ITILSolution())->add($input)) === false) {
             throw new \RuntimeException(sprintf('Could not add the solution to ticket %d', $ticket->getID()));
         }
     }

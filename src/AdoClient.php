@@ -21,6 +21,9 @@ class AdoClient
 {
     public const API_VERSION = '7.1';
 
+    /** The comments API of work items is only published as a preview version. */
+    public const COMMENTS_API_VERSION = '7.1-preview.4';
+
     private const USER_AGENT = 'GLPI-Azuredevops/' . PLUGIN_AZUREDEVOPS_VERSION;
 
     /** Fields requested when polling: they exist in every process template. */
@@ -347,6 +350,47 @@ class AdoClient
         $item['url'] = $this->webUrl($item['id']);
 
         return $item;
+    }
+
+    /**
+     * Add relations (attached files...) to an existing work item.
+     *
+     * @param array<int, array<string, mixed>> $relations each {rel, url, attributes?}
+     */
+    public function addRelations(int $id, array $relations): void
+    {
+        if ($relations === []) {
+            return;
+        }
+        $ops = [];
+        foreach ($relations as $relation) {
+            $ops[] = ['op' => 'add', 'path' => '/relations/-', 'value' => $relation];
+        }
+
+        $this->request('PATCH', $this->project_url . '_apis/wit/workitems/' . $id, [
+            'body'    => json_encode($ops, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'headers' => ['Content-Type' => 'application/json-patch+json'],
+        ]);
+    }
+
+    /**
+     * Add a comment (HTML) to the discussion of a work item.
+     *
+     * @return int id of the comment
+     */
+    public function addComment(int $id, string $html): int
+    {
+        $res = $this->request('POST', $this->project_url . '_apis/wit/workItems/' . $id . '/comments', [
+            'body'    => json_encode(['text' => $html], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'headers' => ['Content-Type' => 'application/json'],
+        ], self::COMMENTS_API_VERSION);
+
+        $data = (array) $res['data'];
+        if (!isset($data['id'])) {
+            throw new AdoException(__('Azure DevOps did not return the created comment.', 'azuredevops'), AdoException::REQUEST);
+        }
+
+        return (int) $data['id'];
     }
 
     /**

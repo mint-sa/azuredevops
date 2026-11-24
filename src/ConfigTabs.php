@@ -17,11 +17,13 @@ class ConfigTabs extends CommonGLPI
     public const CLOSURE  = 3;
     public const ADVANCED = 4;
     public const RIGHTS   = 5;
+    public const SYNC     = 6;
 
     /** Value of the hidden "_tab" field of each form => tab number. */
     public const TAB_NAMES = [
         'projects' => self::PROJECTS,
         'creation' => self::CREATION,
+        'sync'     => self::SYNC,
         'closure'  => self::CLOSURE,
         'advanced' => self::ADVANCED,
         'rights'   => self::RIGHTS,
@@ -41,6 +43,7 @@ class ConfigTabs extends CommonGLPI
         return [
             self::PROJECTS => self::createTabEntry(__('Azure DevOps projects', 'azuredevops'), 0, null, 'ti ti-folders'),
             self::CREATION => self::createTabEntry(__('Work item creation', 'azuredevops'), 0, null, 'ti ti-file-plus'),
+            self::SYNC     => self::createTabEntry(__('After the creation', 'azuredevops'), 0, null, 'ti ti-arrows-exchange'),
             self::CLOSURE  => self::createTabEntry(__('When a work item is done', 'azuredevops'), 0, null, 'ti ti-circle-check'),
             self::ADVANCED => self::createTabEntry(__('Advanced', 'azuredevops'), 0, null, 'ti ti-adjustments'),
             self::RIGHTS   => self::createTabEntry(__('Rights by profile', 'azuredevops'), 0, null, 'ti ti-shield-lock'),
@@ -60,6 +63,7 @@ class ConfigTabs extends CommonGLPI
             self::CLOSURE  => 'closure',
             self::ADVANCED => 'advanced',
             self::RIGHTS   => 'rights',
+            self::SYNC     => 'sync',
             default        => null,
         };
         if ($template === null) {
@@ -94,6 +98,9 @@ class ConfigTabs extends CommonGLPI
         }
         if ($tab === self::CREATION) {
             $data['default_notice_creation'] = RequesterNotice::defaultText(RequesterNotice::CREATION);
+        }
+        if ($tab === self::SYNC) {
+            $data['queue'] = Outbox::counters();
         }
         if ($tab === self::CLOSURE) {
             $data += [

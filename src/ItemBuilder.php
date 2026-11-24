@@ -289,6 +289,23 @@ final class ItemBuilder
         if ($content === '') {
             return '<p><em>' . self::esc(__('(no description)', 'azuredevops')) . '</em></p>';
         }
+
+        $out = self::convertHtml($content, static fn(int $docid): ?string => $uploaded[$docid]['url'] ?? null);
+
+        return trim($out) !== '' ? $out : '<p><em>' . self::esc(__('(no description)', 'azuredevops')) . '</em></p>';
+    }
+
+    /**
+     * GLPI rich text (ticket description, followup...) as HTML for Azure DevOps: safe HTML, inline images pointing to the
+     * URL given by $image_url (an attachment uploaded to Azure DevOps), the other relative links made absolute.
+     *
+     * @param callable(int): ?string $image_url GLPI document id => URL of its copy in Azure DevOps (null = keep a GLPI link)
+     */
+    public static function convertHtml(string $content, callable $image_url): string
+    {
+        if ($content === '') {
+            return '';
+        }
         if (!RichText::isRichTextHtmlContent($content)) {
             return '<p>' . nl2br(self::esc($content)) . '</p>';
         }
@@ -304,8 +321,9 @@ final class ItemBuilder
         foreach (iterator_to_array($dom->getElementsByTagName('img')) as $img) {
             /** @var DOMElement $img */
             $src = html_entity_decode($img->getAttribute('src'));
-            if (preg_match('/docid=(\d+)/', $src, $m) && isset($uploaded[(int) $m[1]])) {
-                $img->setAttribute('src', $uploaded[(int) $m[1]]['url']);
+            $url = preg_match('/docid=(\d+)/', $src, $m) ? $image_url((int) $m[1]) : null;
+            if ($url !== null && $url !== '') {
+                $img->setAttribute('src', $url);
             } elseif (str_starts_with($src, '/') && $origin !== '') {
                 $img->setAttribute('src', $origin . $src);
             }
@@ -324,7 +342,7 @@ final class ItemBuilder
             $out .= $dom->saveHTML($child);
         }
 
-        return trim($out) !== '' ? $out : '<p><em>' . self::esc(__('(no description)', 'azuredevops')) . '</em></p>';
+        return $out;
     }
 
     private function header(Ticket $ticket, int $creator_id, bool $include_people): string

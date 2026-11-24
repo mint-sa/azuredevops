@@ -117,6 +117,18 @@ Ticket tab **Azure DevOps**:
 | Rate limit (HTTP 429) | The run stops cleanly and resumes at the next run |
 | Failure while acting on the ticket | Everything rolled back; the work item stays "open" and is retried, no duplicates |
 
+## After the creation: what is added to the ticket goes to Azure DevOps
+
+Developers work in Azure DevOps, not in GLPI. Once the work item is created (or linked), what is added to the ticket is sent to each of its work items that are **still followed**:
+
+| In GLPI | In Azure DevOps |
+|---|---|
+| Followup, task, solution (public or private) | Comment: author, date, link to the ticket, text with its images, *private* mark; state and duration for a task |
+| Change of the ticket (title, description, status, priority, urgency, impact, category, time to resolve) | Summary comment "old value → new value", the new description quoted in full; **the fields of the work item are never overwritten** |
+| File added to the ticket or to a followup, task, solution | Attachment of the work item (each file once, within the size limit of the *Work item creation* tab), listed in the comment |
+
+Nothing is sent while saving: changes are queued and the automatic action **PushToWorkItems** sends them every minute, in order. When Azure DevOps cannot be reached or refuses the credentials, nothing is lost: the sending is retried with a growing delay (up to one hour), then given up after 8 attempts. What the plugin writes itself (traces of creation, closure followups and solution) is not sent back. The **After the creation** tab of the configuration switches each kind of content on or off and shows the state of the queue. What was added to tickets before 1.0.13 was installed is not sent.
+
 ## Informing the requester (non-technicians)
 
 Requesters never see the Azure DevOps tab. By default they learn nothing. Two options add **neutral public followups**, with no Azure DevOps detail (no project, link or developer):
@@ -140,8 +152,8 @@ Replace the folder, clear GLPI's cache (`php bin/console cache:clear`), then in 
 
 ## Known limits
 
-- Ticket → work item only; comments are not synchronised. A work item reopened after being done is no longer followed.
-- Attachments of followups are not copied (only the ticket's own and the images of its description). Pull requests are not shown.
+- GLPI → Azure DevOps only: comments written in Azure DevOps do not come back to GLPI. Editing or deleting a followup that was already sent is not reflected. A work item reopened after being done is no longer followed.
+- Pull requests are not shown.
 - Detection delay is about 5 minutes (polling, no service hook).
 - Azure DevOps Services (`dev.azure.com`). Azure DevOps Server (on-premises) uses another URL layout and is not supported.
 - Entra applications sign in with a **client secret** (certificates and federated credentials are not supported).

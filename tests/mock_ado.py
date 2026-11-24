@@ -24,6 +24,7 @@ Control endpoints (not part of Azure DevOps), JSON bodies:
   POST /_mock/type    {"project":"Toto","type":"Incident","remove":false}   add (or remove) a work item type in the project's process
   POST /_mock/revoke_bearers                                          every access token issued so far stops working
   GET  /_mock/dump    -> everything received so far
+  POST /_mock/fail_comments {"count":2}                               the next comments fail (503)
   POST /_mock/reset
 """
 import base64, json, re, sys, time, urllib.parse, uuid
@@ -291,6 +292,39 @@ class H(BaseHTTPRequestHandler):
         if mm and method == 'POST':
             return self.create(project, proj, mm.group(1), ctype, raw)
 
+        # ---- after the creation: relations added to an existing work item, comments
+        mm = re.match(r'^wit/workitems/(\d+)$', api, re.I)
+        if mm and method == 'PATCH':
+            it = state['items'].get(int(mm.group(1)))
+            if it is None or it['hidden'] or it['fields']['System.TeamProject'] != project:
+                return self.error(404, f'TF401232: Work item {mm.group(1)} does not exist, or you do not have permissions to read it.')
+            if 'json-patch+json' not in ctype:
+                return self.error(415, 'VS402903: expected application/json-patch+json')
+            for op in json.loads(raw or b'[]'):
+                if op.get('op') != 'add' or op.get('path') != '/relations/-':
+                    return self.error(400, 'only adding relations is supported by the mock')
+                if op['value'].get('rel') == 'AttachedFile' and any(r.get('url') == op['value'].get('url') for r in it['relations']):
+                    return self.error(400, 'TF201035: Relation already exists.')
+                it['relations'].append(op['value'])
+            it['rev'] += 1
+            return self.send(200, public(it))
+        mm = re.match(r'^wit/workitems/(\d+)/comments$', api, re.I)
+        if mm and method == 'POST':
+            if (qs.get('api-version') or [''])[0] != '7.1-preview.4':
+                return self.error(400, 'VS402892: The requested version of the resource is a preview: add the -preview flag.')
+            it = state['items'].get(int(mm.group(1)))
+            if it is None or it['hidden'] or it['fields']['System.TeamProject'] != project:
+                return self.error(404, f'TF401232: Work item {mm.group(1)} does not exist, or you do not have permissions to read it.')
+            text = json.loads(raw or b'{}').get('text', '')
+            if not text:
+                return self.error(400, 'VS403691: The comment text cannot be empty.')
+            if state.get('fail_comments'):
+                state['fail_comments'] -= 1
+                return self.error(503, 'forced failure of the comments API')
+            it.setdefault('comments', []).append(text)
+            state['next_comment'] = state.get('next_comment', 1000) + 1
+            return self.send(200, {'workItemId': it['id'], 'id': state['next_comment'], 'version': 1, 'text': text, 'createdBy': identity(proj['user'])})
+
         if api == 'wit/attachments' and method == 'POST':
             name = (qs.get('fileName') or ['file'])[0]
             aid = str(uuid.uuid4())
@@ -371,6 +405,9 @@ class H(BaseHTTPRequestHandler):
         if path == '/_mock/reset':
             reset()
             return self.send(200, {})
+        if path == '/_mock/fail_comments':   # {"count": 2} the next N comments fail with a 503
+            state['fail_comments'] = int(json.loads(raw or b'{}').get('count', 1))
+            return self.send(200, {})
         if path == '/_mock/fail':
             state['fail'] = int(data['status'])
             state['retry_after'] = int(data.get('retry_after', 0))
@@ -431,6 +468,9 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.handle_any('POST')
+
+    def do_PATCH(self):
+        self.handle_any('PATCH')
 
 
 if __name__ == '__main__':
