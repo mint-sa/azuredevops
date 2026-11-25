@@ -206,6 +206,15 @@ s, _, _ = post_zone(new_id, 'access', {'is_restricted': '1', 'groups[]': [str(g2
 s, _, _ = post_zone(new_id, 'fields', {'default_tags[]': ['glpi']})
 check('access stored (group 2)', sql(f"select groups_id from glpi_plugin_azuredevops_projects_groups where projects_id={new_id}") == str(g2))
 check('work items zone stored', sql(f"select concat(workitem_type,'|',parent_types,'|',followup_only_types) from glpi_plugin_azuredevops_projects where id={new_id}") == 'Issue|Epic|Epic')
+nc2 = project_tab(a, new_id, 2)[1]
+check('work items tab: one line per state read from Azure DevOps, to choose the status of the ticket', all(f'name="state_map[{st}]"' in nc2 for st in ('To Do', 'Doing', 'Done')) and either(nc2, 'No change', 'Ne rien changer'), text(nc2)[:200])
+s, _, _ = post_zone(new_id, 'work_items', {'workitem_type': 'Issue', 'parent_types[]': ['Epic'], 'followup_only_types[]': ['Epic'], 'done_categories[]': ['Completed'],
+                                           'state_map[To Do]': '1', 'state_map[Doing]': '3', 'state_map[Done]': '0', 'state_map[Forged]': '99'})
+check('state table stored: "no change" and unknown statuses left out', sql(f"select state_map from glpi_plugin_azuredevops_projects where id={new_id}") == '{"To Do":1,"Doing":3}')
+nc2 = project_tab(a, new_id, 2)[1]
+check('the chosen statuses are shown selected', re.search(r'name="state_map\[Doing\]"[^>]*>.*?<option value="3" selected', nc2, re.S) is not None)
+s, _, _ = post_zone(new_id, 'fields', {'default_tags[]': ['glpi']})
+check('another tab of the project keeps the state table', sql(f"select state_map from glpi_plugin_azuredevops_projects where id={new_id}") == '{"To Do":1,"Doing":3}')
 nc1 = project_tab(a, new_id, 1)[1]; nc2 = project_tab(a, new_id, 2)[1]; nc3 = project_tab(a, new_id, 3)[1]
 check('types now offered as a list', re.search(r'<select id="ado_type"', nc2) is not None and 'value="Issue" selected' in nc2)
 check('token still hidden', 'pat-tata' not in nc1)

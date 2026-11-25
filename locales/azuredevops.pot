@@ -1011,6 +1011,30 @@ msgid "Categories come from the process template (e.g. Done, Closed = Completed)
 msgstr ""
 
 #: templates/project/work_items.html.twig
+msgid "Status of the ticket according to the state of its work item"
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "State in Azure DevOps"
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "Status of the ticket in GLPI"
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "No change"
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "Test the connection of the project first: the states are read from Azure DevOps."
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "When a work item enters one of these states, its ticket takes the chosen status. With several work items, the ticket is pending if one of them is, otherwise it takes the least advanced status. A state set to the solved status ends the work like a done state: the ticket is solved once all its work items are over. A solved or closed ticket is never reopened, and Epics/Features (followup only) are ignored."
+msgstr ""
+
+#: templates/project/work_items.html.twig
 msgid "Area path"
 msgstr ""
 

@@ -87,6 +87,36 @@
             </div>
 
             <div class="mb-3">
+                <label class="form-label">{{ __('Status of the ticket according to the state of its work item', 'azuredevops') }}</label>
+                {% if state_names %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-borderless align-middle mb-1" style="max-width: 40rem">
+                            <thead><tr><th>{{ __('State in Azure DevOps', 'azuredevops') }}</th><th>{{ __('Status of the ticket in GLPI', 'azuredevops') }}</th></tr></thead>
+                            <tbody>
+                            {% for state in state_names %}
+                                {% set current = state_map[state] ?? 0 %}
+                                <tr>
+                                    <td>{{ state }}</td>
+                                    <td>
+                                        <select name="state_map[{{ state }}]" class="form-select form-select-sm" aria-label="{{ state }}">
+                                            <option value="0">{{ __('No change', 'azuredevops') }}</option>
+                                            {% for value, label in status_choices %}
+                                                <option value="{{ value }}" {{ current == value ? 'selected' }}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="alert alert-info mb-1">{{ __('Test the connection of the project first: the states are read from Azure DevOps.', 'azuredevops') }}</div>
+                {% endif %}
+                <div class="form-text">{{ __('When a work item enters one of these states, its ticket takes the chosen status. With several work items, the ticket is pending if one of them is, otherwise it takes the least advanced status. A state set to the solved status ends the work like a done state: the ticket is solved once all its work items are over. A solved or closed ticket is never reopened, and Epics/Features (followup only) are ignored.', 'azuredevops') }}</div>
+            </div>
+
+            <div class="mb-3">
                     <label class="form-label" for="ado_area">{{ __('Area path', 'azuredevops') }}</label>
                     <input id="ado_area" type="text" name="area_path" class="form-control" value="{{ project.area_path }}" placeholder="My project\Support">
                     <div class="form-text">{{ __('Optional. Empty = the default area of the project.', 'azuredevops') }}</div>

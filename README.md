@@ -117,6 +117,15 @@ Ticket tab **Azure DevOps**:
 | Rate limit (HTTP 429) | The run stops cleanly and resumes at the next run |
 | Failure while acting on the ticket | Everything rolled back; the work item stays "open" and is retried, no duplicates |
 
+## The status of the ticket follows the state of the work item
+
+GLPI's statuses are fixed (New, Processing (assigned), Processing (planned), Pending, Solved, Closed) and do not match the states of your Azure DevOps process. In the **Work items** tab of the project, a table lists the states read from Azure DevOps and gives each one the status the ticket takes (or *No change*):
+
+- the status is applied when the state of the work item changes (checked every 5 minutes); a status set by hand stays until the next change of state;
+- with several work items: *Pending* if one of them is, otherwise the least advanced status;
+- a state set to *Solved* ends the work item like a done state, whatever its category (an *Abandoned* state is often in the *Removed* category): the ticket is solved once all its work items are over;
+- a solved or closed ticket is never reopened; Epics/Features (followup only) are ignored.
+
 ## After the creation: what is added to the ticket goes to Azure DevOps
 
 Developers work in Azure DevOps, not in GLPI. Once the work item is created (or linked), what is added to the ticket is sent to each of its work items that are **still followed**:

@@ -2,6 +2,7 @@
 
 namespace GlpiPlugin\Azuredevops;
 
+use Ticket;
 use GLPIKey;
 use RuntimeException;
 use Toolbox;
@@ -164,7 +165,7 @@ final class Project
      */
     public const ZONES = [
         'connection' => ['name', 'organization', 'ado_project', 'auth_mode', 'tenant_id', 'client_id', 'token', 'client_secret', 'is_active'],
-        'work_items' => ['workitem_type', 'restrict_types', 'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path'],
+        'work_items' => ['workitem_type', 'restrict_types', 'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'state_map'],
         'fields'     => ['default_tags', 'restrict_tags', 'default_fields', 'listed_fields', 'ask_fields'],
         'access'     => ['is_restricted', 'users', 'groups'],
     ];
@@ -179,7 +180,7 @@ final class Project
 
     /** Lists of each zone (multiple choice boxes): absent from the form when nothing is chosen. */
     private const ZONE_LISTS = [
-        'work_items' => ['offered_types', 'parent_types', 'followup_only_types', 'done_categories'],
+        'work_items' => ['offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'state_map'],
         'fields'     => ['default_tags'],
         'access'     => ['users', 'groups'],
     ];
@@ -209,7 +210,7 @@ final class Project
     private static function inputFromRow(array $row): array
     {
         $keep = ['name', 'organization', 'ado_project', 'is_active', 'is_restricted', 'restrict_types', 'restrict_tags', 'workitem_type',
-            'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'default_tags', 'default_fields', 'tenant_id', 'client_id'];
+            'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'default_tags', 'default_fields', 'tenant_id', 'client_id', 'state_map'];
         $input = ['auth_mode' => (string) ($row['auth_mode'] ?? AdoAuth::MODE_PAT)];
         foreach ($keep as $key) {
             $input[$key] = $row[$key] ?? '';
@@ -351,6 +352,8 @@ final class Project
             'restrict_tags'       => !empty($input['restrict_tags']) ? 1 : 0,
             'default_fields'      => $default_entries !== [] ? self::formatDefaultFields($default_entries) : null,
             'hidden_fields'       => self::mergeHiddenFields($current, $input),
+            // State of a work item => status given to its ticket (1.0.14)
+            'state_map'           => self::encodeStateMap($input['state_map'] ?? null),
             'date_mod'            => $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s'),
         ];
 
@@ -944,6 +947,74 @@ final class Project
      * Category (Proposed, InProgress, Resolved, Completed, Removed) of a state of a work item type.
      * Unknown states are guessed from the usual names of the standard process templates.
      */
+    /** GLPI statuses a state of Azure DevOps can give to the ticket. */
+    public const MAPPABLE_STATUSES = [Ticket::INCOMING, Ticket::ASSIGNED, Ticket::PLANNED, Ticket::WAITING, Ticket::SOLVED];
+
+    /**
+     * The table "state of the work item => status of the ticket", from the form (array state => status) or as stored
+     * (JSON). Unknown statuses and "no change" (0) are dropped.
+     *
+     * @return array<string, int>
+     */
+    public static function decodeStateMap(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = $value !== '' ? json_decode($value, true) : [];
+        }
+        $map = [];
+        foreach (is_array($value) ? $value : [] as $state => $status) {
+            $state = trim((string) $state);
+            if ($state === '' || !is_scalar($status) || !in_array((int) $status, self::MAPPABLE_STATUSES, true)) {
+                continue;
+            }
+            $map[mb_substr($state, 0, 128)] = (int) $status;
+        }
+
+        return $map;
+    }
+
+    private static function encodeStateMap(mixed $value): ?string
+    {
+        $map = self::decodeStateMap($value);
+
+        return $map !== [] ? json_encode($map, JSON_UNESCAPED_UNICODE) : null;
+    }
+
+    /**
+     * Status the ticket takes when its work item is in this state, null = the state changes nothing.
+     */
+    public static function mappedStatus(array $project, string $state): ?int
+    {
+        foreach (self::decodeStateMap($project['state_map'] ?? null) as $name => $status) {
+            if (strcasecmp($name, trim($state)) === 0) {
+                return $status;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The states of the work item types read from Azure DevOps (each name once, in the order of the process), plus
+     * the ones already in the table.
+     *
+     * @return string[]
+     */
+    public static function stateNames(array $project): array
+    {
+        $names = [];
+        foreach (self::cache($project)['types'] as $def) {
+            foreach (array_keys((array) ($def['states'] ?? [])) as $state) {
+                $names[mb_strtolower((string) $state)] ??= (string) $state;
+            }
+        }
+        foreach (array_keys(self::decodeStateMap($project['state_map'] ?? null)) as $state) {
+            $names[mb_strtolower($state)] ??= $state;
+        }
+
+        return array_values($names);
+    }
+
     public static function stateCategory(array $project, string $type, string $state): ?string
     {
         foreach (self::cache($project)['types'] as $name => $def) {

@@ -1011,6 +1011,30 @@ msgid "Categories come from the process template (e.g. Done, Closed = Completed)
 msgstr "Les catégories viennent du modèle de processus (p. ex. Done, Closed = Completed). « Removed » est toujours traité à part : l'élément n'est plus suivi."
 
 #: templates/project/work_items.html.twig
+msgid "Status of the ticket according to the state of its work item"
+msgstr "Statut du ticket selon l'état de son élément de travail"
+
+#: templates/project/work_items.html.twig
+msgid "State in Azure DevOps"
+msgstr "État dans Azure DevOps"
+
+#: templates/project/work_items.html.twig
+msgid "Status of the ticket in GLPI"
+msgstr "Statut du ticket dans GLPI"
+
+#: templates/project/work_items.html.twig
+msgid "No change"
+msgstr "Ne rien changer"
+
+#: templates/project/work_items.html.twig
+msgid "Test the connection of the project first: the states are read from Azure DevOps."
+msgstr "Testez d'abord la connexion du projet : les états sont lus dans Azure DevOps."
+
+#: templates/project/work_items.html.twig
+msgid "When a work item enters one of these states, its ticket takes the chosen status. With several work items, the ticket is pending if one of them is, otherwise it takes the least advanced status. A state set to the solved status ends the work like a done state: the ticket is solved once all its work items are over. A solved or closed ticket is never reopened, and Epics/Features (followup only) are ignored."
+msgstr "Quand un élément de travail passe dans l'un de ces états, son ticket prend le statut choisi. Avec plusieurs éléments, le ticket est en attente si l'un d'eux l'est, sinon il prend le statut le moins avancé. Un état associé au statut Résolu termine le travail comme un état « terminé » : le ticket est résolu quand tous ses éléments sont terminés. Un ticket résolu ou clos n'est jamais rouvert, et les Epics/Features (suivi uniquement) sont ignorés."
+
+#: templates/project/work_items.html.twig
 msgid "Area path"
 msgstr "Area path"
 

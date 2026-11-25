@@ -2,6 +2,15 @@
 
 Release checklist: bump `PLUGIN_AZUREDEVOPS_VERSION` in `setup.php`, add the version (compatibility and `download_url`) to `azuredevops.xml`, update this file, tag and publish a release with the `glpi-azuredevops-<version>.tar.bz2` archive.
 
+## 1.0.14
+- **The status of the ticket follows the state of its work item**, as a table of the project says: tab *Work items* of the project, one line per state read from Azure DevOps (custom states included, e.g. *04 A Developper*), each with the GLPI status the ticket takes (*New*, *Processing (assigned)*, *Processing (planned)*, *Pending*, *Solved*) or *No change*. The statuses of GLPI cannot be renamed or added to: this table links the development workflow to the support one.
+  - The status is applied when the state of the work item changes (checked every 5 minutes); a status set by hand stays until the next change of state.
+  - Several work items on the ticket: *Pending* if one of them is pending, otherwise the least advanced status.
+  - A state set to *Solved* ends the work item like a done state, whatever its category (an *Abandoned* state is usually in the *Removed* category, which otherwise only stops the follow-up): the ticket is solved once all its work items are over, even when *solve the ticket* is off in *When a work item is done*.
+  - A solved or closed ticket is never reopened; Epics and Features (followup only) do not change the status; GLPI does not recompute the status from the technicians; the change is not sent back to Azure DevOps as a comment.
+  - Without a table (the default), nothing changes.
+- Update from 1.0.13: a column `state_map` is added to the projects; nothing else changes.
+
 ## 1.0.13
 - **What is added to a ticket after its work items were created is sent to them**, so developers who only work in Azure DevOps see it (it was a one-shot copy at the creation). For every work item of the ticket that is still followed:
   - **followups, tasks and solutions become comments** of the work item: author, date, link to the ticket, HTML text with its inline images, *private* when they are; a task also shows its state and duration;

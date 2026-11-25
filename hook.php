@@ -150,6 +150,12 @@ function plugin_azuredevops_install(): bool
         }
     }
 
+    // 1.0.14: state of the work item => status of the ticket, per project.
+    if (!$DB->fieldExists(Project::getTable(), 'state_map')) {
+        $migration->addField(Project::getTable(), 'state_map', 'text', ['null' => true]);
+        $migration->migrationOneTable(Project::getTable());
+    }
+
     // 1.0.13: what is added to a ticket after the creation of its work items, waiting to be sent to Azure DevOps.
     if (!$DB->tableExists(Outbox::TABLE)) {
         $migration->displayMessage('Installing ' . Outbox::TABLE);

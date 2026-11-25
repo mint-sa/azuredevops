@@ -117,6 +117,15 @@ Onglet **Azure DevOps** du ticket :
 | Limite de débit (HTTP 429) | L'exécution s'arrête proprement et reprend à la suivante |
 | Échec pendant l'action sur le ticket | Tout est annulé ; l'élément reste « ouvert » et est retenté, sans doublon |
 
+## Le statut du ticket suit l'état de l'élément
+
+Les statuts de GLPI sont fixes (Nouveau, En cours (Attribué), En cours (Planifié), En attente, Résolu, Clos) et ne correspondent pas aux états de votre processus Azure DevOps. Dans l'onglet **Éléments de travail** du projet, une table liste les états lus dans Azure DevOps et associe à chacun le statut que prend le ticket (ou *Ne rien changer*) :
+
+- le statut est appliqué quand l'état de l'élément change (vérification toutes les 5 minutes) ; un statut modifié à la main reste jusqu'au changement d'état suivant ;
+- avec plusieurs éléments : *En attente* si l'un d'eux l'est, sinon le statut le moins avancé ;
+- un état associé à *Résolu* termine l'élément comme un état « terminé », quelle que soit sa catégorie (un état *Abandonné* est souvent dans la catégorie *Removed*) : le ticket est résolu quand tous ses éléments sont terminés ;
+- un ticket résolu ou clos n'est jamais rouvert ; les Epics/Features (suivi uniquement) sont ignorés.
+
 ## Après la création : ce qui est ajouté au ticket remonte dans Azure DevOps
 
 Les développeurs travaillent dans Azure DevOps, pas dans GLPI. Une fois l'élément créé (ou lié), ce qui est ajouté au ticket est donc envoyé à chacun de ses éléments **encore suivis** :

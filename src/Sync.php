@@ -313,6 +313,18 @@ final class Sync
             return;
         }
 
+        // The state table of the project says "Resolved": the work is over for the ticket, whatever the category of
+        // the state (an "Abandoned" state is usually in the Removed category). Not for Epics/Features.
+        $followup_only = Project::isFollowupOnlyType($project, $item['type'] ?: (string) $row['workitem_type']);
+        $mapped        = Project::mappedStatus($project, (string) $item['state']);
+        if ($mapped === Ticket::SOLVED && !$followup_only) {
+            self::processClosure($link, $item, $project, $client, $common, true);
+            self::applyTicketStatus((int) $row['tickets_id']); // other work items still open: they decide
+            $stats['closed']++;
+
+            return;
+        }
+
         if ($category === Project::CAT_REMOVED) {
             $link->update($common + ['state' => Link::STATE_REMOVED]);
             self::addFollowup((int) $row['tickets_id'], self::removedMessage($row), true, (int) $row['users_id']);
@@ -323,12 +335,59 @@ final class Sync
 
         if ($category !== null && in_array($category, Project::csv($project['done_categories']), true)) {
             self::processClosure($link, $item, $project, $client, $common);
+            self::applyTicketStatus((int) $row['tickets_id']); // other work items still open: they decide
             $stats['closed']++;
 
             return;
         }
 
         $link->update($common);
+
+        // The state changed: the ticket follows it, as the state table of the project says.
+        if ($mapped !== null && !$followup_only && strcasecmp((string) $row['ado_state'], (string) $item['state']) !== 0) {
+            self::applyTicketStatus((int) $row['tickets_id']);
+        }
+    }
+
+    /**
+     * Give the ticket the status that its open work items call for (state table of their projects): "Pending" when one
+     * of them is in a waiting state, otherwise the least advanced of their statuses. Nothing for a solved, closed or
+     * deleted ticket (only the end of the work solves it, see processClosure()), nor when no state is in the tables.
+     */
+    public static function applyTicketStatus(int $tickets_id): bool
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $projects = Project::all();
+        $statuses = [];
+        foreach ($DB->request(['FROM' => Link::getTable(), 'WHERE' => ['tickets_id' => $tickets_id, 'state' => Link::STATE_OPENED]]) as $link) {
+            $project = $projects[(int) $link['projects_id']] ?? null;
+            if ($project === null || Project::isFollowupOnlyType($project, (string) $link['workitem_type'])) {
+                continue;
+            }
+            $status = Project::mappedStatus($project, (string) $link['ado_state']);
+            if ($status !== null && $status !== Ticket::SOLVED) {
+                $statuses[] = $status;
+            }
+        }
+        if ($statuses === []) {
+            return false;
+        }
+        $target = in_array(Ticket::WAITING, $statuses, true) ? Ticket::WAITING : min($statuses);
+
+        $ticket = new Ticket();
+        if (!$ticket->getFromDB($tickets_id) || !empty($ticket->fields['is_deleted'])
+            || in_array((int) $ticket->fields['status'], [Ticket::SOLVED, Ticket::CLOSED, $target], true)) {
+            return false;
+        }
+
+        // Written by the plugin: not sent back to Azure DevOps. GLPI must not recompute the status from the actors.
+        return (bool) Outbox::muted(static fn() => $ticket->update([
+            'id'                     => $tickets_id,
+            'status'                 => $target,
+            '_do_not_compute_status' => true,
+        ]));
     }
 
     /**
@@ -341,7 +400,7 @@ final class Sync
      *
      * @param array<string, mixed> $common fields to store with the new state
      */
-    private static function processClosure(Link $link, array $item, array $project, AdoClient $client, array $common): void
+    private static function processClosure(Link $link, array $item, array $project, AdoClient $client, array $common, bool $by_state_map = false): void
     {
         /** @var \DBmysql $DB */
         global $DB;
@@ -379,7 +438,8 @@ final class Sync
                     }
 
                     if (!$followup_only && Link::countOpenActionable($ticket->getID()) === 0) {
-                        $will_solve = $settings['close_solve_ticket'] === '1' && $status !== Ticket::SOLVED;
+                        // A state that the table of the project maps to "Resolved" solves the ticket by itself.
+                        $will_solve = ($by_state_map || $settings['close_solve_ticket'] === '1') && $status !== Ticket::SOLVED;
 
                         // The requester is told with a neutral public followup, unless the solution added just
                         // below already informs him (one message, not two notifications).
