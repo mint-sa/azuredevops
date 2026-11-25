@@ -214,6 +214,14 @@ check('state table stored: "no change" and unknown statuses left out', sql(f"sel
 nc2 = project_tab(a, new_id, 2)[1]
 check('the chosen statuses are shown selected', re.search(r'name="state_map\[Doing\]"[^>]*>.*?<option value="3" selected', nc2, re.S) is not None)
 s, _, _ = post_zone(new_id, 'fields', {'default_tags[]': ['glpi']})
+nc3 = project_tab(a, new_id, 3)[1]
+check('fields tab: the priority field, offered among the list fields read from Azure DevOps, and one line per GLPI priority', 'name="priority_field"' in nc3 and '<option value="Microsoft.VSTS.Common.Priority">' in nc3 and all(f'name="priority_map[{p}]"' in nc3 for p in range(1, 7)), text(nc3)[:200])
+s, _, _ = post_zone(new_id, 'fields', {'default_tags[]': ['glpi'], 'priority_field': 'Microsoft.VSTS.Common.Priority', 'priority_map[6]': '1', 'priority_map[3]': '3', 'priority_map[1]': ''})
+check('priority stored: the field and the values given (empty ones left out)', sql(f"select concat(priority_field,'|',priority_map) from glpi_plugin_azuredevops_projects where id={new_id}") == 'Microsoft.VSTS.Common.Priority|{"3":"3","6":"1"}')
+nc3 = project_tab(a, new_id, 3)[1]
+check('the allowed values of the chosen field are suggested', '<datalist id="ado_pvalues">' in nc3 and '<option value="4"></option>' in nc3 and 'value="1"' in nc3)
+s, _, h = post_zone(new_id, 'fields', {'default_tags[]': ['glpi'], 'priority_field': 'not a reference'})
+check('a wrong reference name is refused, nothing saved', sql(f"select priority_field from glpi_plugin_azuredevops_projects where id={new_id}") == 'Microsoft.VSTS.Common.Priority')
 check('another tab of the project keeps the state table', sql(f"select state_map from glpi_plugin_azuredevops_projects where id={new_id}") == '{"To Do":1,"Doing":3}')
 nc1 = project_tab(a, new_id, 1)[1]; nc2 = project_tab(a, new_id, 2)[1]; nc3 = project_tab(a, new_id, 3)[1]
 check('types now offered as a list', re.search(r'<select id="ado_type"', nc2) is not None and 'value="Issue" selected' in nc2)

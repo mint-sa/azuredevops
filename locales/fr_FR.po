@@ -485,6 +485,10 @@ msgid "This type of work item cannot be created from a ticket in this project: %
 msgstr "Ce type d'élément de travail ne peut pas être créé depuis un ticket dans ce projet : %s"
 
 #: src/Project.php
+msgid "Invalid reference name for the priority field: %s (expected for instance Custom.Priority)."
+msgstr "Nom de référence invalide pour le champ de priorité : %s (attendu par exemple Custom.Priorite)."
+
+#: src/Project.php
 msgid "Azure DevOps project"
 msgid_plural "Azure DevOps projects"
 msgstr[0] "Projet Azure DevOps"
@@ -945,6 +949,30 @@ msgstr "Valeur à renseigner"
 #: templates/project/fields.html.twig
 msgid "Read from Azure DevOps. The technician chooses these values in the ticket; give them a default here (one of the allowed values). Untick \"Ask in the ticket\" for a field that Azure DevOps lists as required but that is not really one for you (hidden in the form, or filled in by the process, as its default value suggests): it is then no longer asked in the ticket."
 msgstr "Lus dans Azure DevOps. Le technicien choisit ces valeurs dans le ticket ; donnez-leur ici une valeur par défaut (l'une des valeurs autorisées). Décochez « Demander dans le ticket » pour un champ qu'Azure DevOps indique comme obligatoire mais qui ne l'est pas vraiment pour vous (masqué dans le formulaire, ou rempli par le processus, comme le suggère sa valeur par défaut) : il n'est alors plus demandé dans le ticket."
+
+#: templates/project/fields.html.twig
+msgid "Priority of the work item"
+msgstr "Priorité de l'élément de travail"
+
+#: templates/project/fields.html.twig
+msgid "Field of the work item that follows the priority of the ticket"
+msgstr "Champ de l'élément de travail qui suit la priorité du ticket"
+
+#: templates/project/fields.html.twig
+msgid "Reference name of the field (Organization settings > Process > the type > the field). Empty = the priority of the work item is not changed by GLPI."
+msgstr "Nom de référence du champ (Paramètres de l'organisation > Processus > le type > le champ). Vide = la priorité de l'élément n'est pas modifiée par GLPI."
+
+#: templates/project/fields.html.twig
+msgid "Priority of the ticket in GLPI"
+msgstr "Priorité du ticket dans GLPI"
+
+#: templates/project/fields.html.twig
+msgid "Value in Azure DevOps"
+msgstr "Valeur dans Azure DevOps"
+
+#: templates/project/fields.html.twig
+msgid "Set when the work item is created and each time the priority of the ticket changes: GLPI is the reference, a value changed in Azure DevOps is overwritten at the next change of the ticket. Epics/Features (followup only) are left alone. A value refused by Azure DevOps is reported in the queue of the « After the creation » tab and does not hold up the comments."
+msgstr "Appliquée à la création de l'élément et à chaque changement de priorité du ticket : GLPI fait référence, une valeur modifiée dans Azure DevOps est écrasée au changement suivant du ticket. Les Epics/Features (suivi uniquement) ne sont pas modifiés. Une valeur refusée par Azure DevOps est signalée dans la file de l'onglet « Après la création » et ne bloque pas les commentaires."
 
 #: templates/project/fields.html.twig
 msgid "Refresh the types and fields from Azure DevOps"

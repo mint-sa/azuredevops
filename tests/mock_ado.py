@@ -300,9 +300,20 @@ class H(BaseHTTPRequestHandler):
                 return self.error(404, f'TF401232: Work item {mm.group(1)} does not exist, or you do not have permissions to read it.')
             if 'json-patch+json' not in ctype:
                 return self.error(415, 'VS402903: expected application/json-patch+json')
-            for op in json.loads(raw or b'[]'):
+            ops = json.loads(raw or b'[]')
+            rules = state['rules'].get(f"{project}|{it['fields']['System.WorkItemType']}", {})
+            for op in ops:
+                if op.get('op') == 'add' and str(op.get('path', '')).startswith('/fields/'):
+                    ref = op['path'][len('/fields/'):]
+                    r = rules.get(ref)
+                    if r and r.get('allowed') and str(op['value']) not in r['allowed']:
+                        return self.error(400, f"TF401320: Rule Error for field {r['name']}. Error code: LimitedToValues, InvalidListValue. Please correct all errors and try again.")
+            for op in ops:
+                if op.get('op') == 'add' and str(op.get('path', '')).startswith('/fields/'):
+                    it['fields'][op['path'][len('/fields/'):]] = op['value']
+                    continue
                 if op.get('op') != 'add' or op.get('path') != '/relations/-':
-                    return self.error(400, 'only adding relations is supported by the mock')
+                    return self.error(400, 'only adding relations and setting fields are supported by the mock')
                 if op['value'].get('rel') == 'AttachedFile' and any(r.get('url') == op['value'].get('url') for r in it['relations']):
                     return self.error(400, 'TF201035: Relation already exists.')
                 it['relations'].append(op['value'])

@@ -117,6 +117,10 @@ Onglet **Azure DevOps** du ticket :
 | Limite de débit (HTTP 429) | L'exécution s'arrête proprement et reprend à la suivante |
 | Échec pendant l'action sur le ticket | Tout est annulé ; l'élément reste « ouvert » et est retenté, sans doublon |
 
+## La priorité de l'élément suit celle du ticket
+
+Dans l'onglet **Champs** du projet, section *Priorité de l'élément de travail* : indiquez le nom de référence du champ (un champ personnalisé à liste comme `Custom.Priorite` convient ; les champs à liste lus dans Azure DevOps sont proposés) et sa valeur pour chacune des 6 priorités de GLPI (les valeurs autorisées sont proposées). La valeur est appliquée à la création de l'élément et à chaque changement de priorité du ticket : GLPI fait référence. Une valeur refusée par Azure DevOps est signalée dans la file de l'onglet *Après la création* sans bloquer les commentaires.
+
 ## Le statut du ticket suit l'état de l'élément
 
 Les statuts de GLPI sont fixes (Nouveau, En cours (Attribué), En cours (Planifié), En attente, Résolu, Clos) et ne correspondent pas aux états de votre processus Azure DevOps. Dans l'onglet **Éléments de travail** du projet, une table liste les états lus dans Azure DevOps et associe à chacun le statut que prend le ticket (ou *Ne rien changer*) :

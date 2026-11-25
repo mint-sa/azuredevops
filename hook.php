@@ -150,6 +150,13 @@ function plugin_azuredevops_install(): bool
         }
     }
 
+    // 1.0.15: field of the work item that follows the priority of the ticket, and its values.
+    if (!$DB->fieldExists(Project::getTable(), 'priority_field')) {
+        $migration->addField(Project::getTable(), 'priority_field', 'string', ['null' => true]);
+        $migration->addField(Project::getTable(), 'priority_map', 'text', ['null' => true]);
+        $migration->migrationOneTable(Project::getTable());
+    }
+
     // 1.0.14: state of the work item => status of the ticket, per project.
     if (!$DB->fieldExists(Project::getTable(), 'state_map')) {
         $migration->addField(Project::getTable(), 'state_map', 'text', ['null' => true]);

@@ -1032,6 +1032,44 @@ mock('/_mock/state', ['id' => (int) $mn['link']->fields['workitem_id'], 'state' 
 runCron(); login();
 ok('without a table, Removed still stops the follow-up without solving', linkOf((int) $mn['link']->getID())['state'] === Link::STATE_REMOVED && status($tn2->getID()) === Ticket::ASSIGNED);
 
+echo "== Priority: a field of the work item follows the priority of the ticket\n";
+$values = [6 => '01 - Obligatoire (prioritaire)', 5 => '02 - Obligatoire', 4 => '03 - Recommandé', 3 => '04 - Nice to have', 2 => '05 - Nice to have (secondaire)', 1 => '06 - Non priorisé'];
+ok('the table keeps the 6 GLPI priorities with a value', Project::decodePriorityMap($values + [0 => 'x', 7 => 'y', '2b' => '']) === [1 => '06 - Non priorisé', 2 => '05 - Nice to have (secondaire)', 3 => '04 - Nice to have', 4 => '03 - Recommandé', 5 => '02 - Obligatoire', 6 => '01 - Obligatoire (prioritaire)']);
+try { Project::saveZone($toto, 'fields', ['priority_field' => 'Priorité du ticket']); $bad = false; } catch (RuntimeException $e) { $bad = true; }
+ok('a field that is not a reference name is refused', $bad);
+mock('/_mock/rules', ['project' => 'Toto', 'type' => 'User Story', 'fields' => ['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d' => ['name' => 'Priorité', 'allowed' => array_values($values)]]]);
+$DB->update(Project::getTable(), ['priority_field' => 'Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d', 'priority_map' => json_encode(Project::decodePriorityMap($values), JSON_UNESCAPED_UNICODE)], ['id' => $toto]);
+Settings::save(['push_ticket_changes' => '1', 'push_followups' => '1']);
+$tp = newTicket('priority follows');
+$tp->update(['id' => $tp->getID(), 'priority' => 3]);
+$mp = Link::createFromTicket($tp, $toto, 2, 0, '', true, 'none');
+$wp = (int) ($mp['link']->fields['workitem_id'] ?? 0);
+ok('created with the value of the priority of the ticket (Medium -> 04)', $wp > 0 && (item($wp)['fields']['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d'] ?? null) === '04 - Nice to have', json_encode($mp['error'] ?? item($wp)['fields'] ?? null));
+$tp->update(['id' => $tp->getID(), 'priority' => 6]);
+$n = count($comments($wp));
+Outbox::run();
+ok('the priority changes in GLPI -> the field of the work item changes (Major -> 01)', (item($wp)['fields']['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d'] ?? null) === '01 - Obligatoire (prioritaire)');
+ok('and the summary comment is still sent', count($comments($wp)) === $n + 1 && str_contains(end($comments($wp)), 'Priority'));
+$tp->update(['id' => $tp->getID(), 'priority' => 1]);
+Outbox::run();
+ok('Very low -> 06 - Non priorisé', (item($wp)['fields']['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d'] ?? null) === '06 - Non priorisé');
+
+$DB->update(Project::getTable(), ['priority_map' => json_encode([1 => 'Nope'] + Project::decodePriorityMap($values))], ['id' => $toto]);
+$tp->update(['id' => $tp->getID(), 'priority' => 5]);
+$DB->update(Project::getTable(), ['priority_map' => json_encode(Project::decodePriorityMap([5 => 'Bad value'] + $values))], ['id' => $toto]);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $tp->getID(), 'users_id' => 2, 'content' => '<p>after a refused priority</p>']);
+$n = count($comments($wp));
+$st = Outbox::run();
+$rowp = array_values(array_filter($outbox($tp->getID()), fn($r) => $r['kind'] === 'priority'));
+ok('a value refused by Azure DevOps: given up at once, with its message', end($rowp)['state'] === 'failed' && str_contains((string) end($rowp)['last_error'], 'TF401320'), json_encode(end($rowp)));
+ok('...and the comments of the work item are not held up', count($comments($wp)) === $n + 2 && str_contains(end($comments($wp)), 'after a refused priority'), json_encode($st));
+
+$DB->update(Project::getTable(), ['priority_field' => null], ['id' => $toto]);
+mock('/_mock/rules', ['project' => 'Toto', 'type' => 'User Story', 'fields' => []]);
+$tp->update(['id' => $tp->getID(), 'priority' => 4]);
+Outbox::run();
+ok('no field set for the project: nothing queued, the work item is left alone', (item($wp)['fields']['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d'] ?? null) === '06 - Non priorisé' && count(array_filter($outbox($tp->getID(), 'pending'), fn($r) => $r['kind'] === 'priority')) === 0);
+
 echo "== Clean-up: purge, projects, groups\n";
 $tid = $tv->getID();
 $tv->delete(['id' => $tid], true);

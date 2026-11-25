@@ -2,6 +2,13 @@
 
 Release checklist: bump `PLUGIN_AZUREDEVOPS_VERSION` in `setup.php`, add the version (compatibility and `download_url`) to `azuredevops.xml`, update this file, tag and publish a release with the `glpi-azuredevops-<version>.tar.bz2` archive.
 
+## 1.0.15
+- **A field of the work item follows the priority of the ticket**: tab *Fields* of the project, section *Priority of the work item*. Give the reference name of the field (a custom picklist such as `Custom.Priorite` works; the list fields read from Azure DevOps are suggested) and its value for each of the 6 GLPI priorities (the allowed values of the field are suggested).
+  - Set when the work item is created (after the default fields; a value the technician chooses in the ticket still wins) and each time the priority of the ticket changes, through the queue of 1.0.13: GLPI is the reference, a value changed in Azure DevOps is overwritten at the next change of the ticket. The summary comment is still added.
+  - A value or a field refused by Azure DevOps is given up at once (no retry: it is a setting to fix) and shown in the queue of the *After the creation* tab; the comments of the work item are not held up.
+  - Epics/Features (followup only) are left alone; nothing is queued for a project without a priority field.
+- Update from 1.0.14: two columns `priority_field`, `priority_map` are added to the projects; nothing else changes.
+
 ## 1.0.14
 - **The status of the ticket follows the state of its work item**, as a table of the project says: tab *Work items* of the project, one line per state read from Azure DevOps (custom states included, e.g. *04 A Developper*), each with the GLPI status the ticket takes (*New*, *Processing (assigned)*, *Processing (planned)*, *Pending*, *Solved*) or *No change*. The statuses of GLPI cannot be renamed or added to: this table links the development workflow to the support one.
   - The status is applied when the state of the work item changes (checked every 5 minutes); a status set by hand stays until the next change of state.

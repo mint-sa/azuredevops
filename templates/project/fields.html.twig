@@ -72,6 +72,36 @@
         </div>
     </div>
 
+    <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">{{ __('Priority of the work item', 'azuredevops') }}</h3></div>
+        <div class="card-body">
+            {% set pfield = project.priority_field ?? '' %}
+            <div class="mb-3" style="max-width: 40rem">
+                <label class="form-label" for="ado_pfield">{{ __('Field of the work item that follows the priority of the ticket', 'azuredevops') }}</label>
+                <input id="ado_pfield" type="text" name="priority_field" class="form-control" value="{{ pfield }}" list="ado_pfields" placeholder="Custom.Priorite" autocomplete="off">
+                <datalist id="ado_pfields">
+                    {% for ref, f in list_fields %}<option value="{{ ref }}">{{ f.name }}</option>{% endfor %}
+                </datalist>
+                <div class="form-text">{{ __('Reference name of the field (Organization settings > Process > the type > the field). Empty = the priority of the work item is not changed by GLPI.', 'azuredevops') }}</div>
+            </div>
+            <table class="table table-sm table-borderless align-middle mb-1" style="max-width: 40rem">
+                <thead><tr><th>{{ __('Priority of the ticket in GLPI', 'azuredevops') }}</th><th>{{ __('Value in Azure DevOps', 'azuredevops') }}</th></tr></thead>
+                <tbody>
+                {% for level, label in priority_levels %}
+                    <tr>
+                        <td>{{ label }}</td>
+                        <td><input type="text" name="priority_map[{{ level }}]" class="form-control form-control-sm" value="{{ priority_map[level] ?? '' }}" list="ado_pvalues" aria-label="{{ label }}"></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <datalist id="ado_pvalues">
+                {% if list_fields[pfield] is defined %}{% for v in list_fields[pfield].allowed %}<option value="{{ v }}"></option>{% endfor %}{% endif %}
+            </datalist>
+            <div class="form-text">{{ __('Set when the work item is created and each time the priority of the ticket changes: GLPI is the reference, a value changed in Azure DevOps is overwritten at the next change of the ticket. Epics/Features (followup only) are left alone. A value refused by Azure DevOps is reported in the queue of the « After the creation » tab and does not hold up the comments.', 'azuredevops') }}</div>
+        </div>
+    </div>
+
     <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
 </form>
 

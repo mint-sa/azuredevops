@@ -42,6 +42,7 @@ final class Outbox
     public const KIND_SOLUTION = 'solution';
     public const KIND_TICKET   = 'ticket';
     public const KIND_DOCUMENT = 'document';
+    public const KIND_PRIORITY = 'priority';
 
     /** Timeline items sent as comments: kind => GLPI class. */
     private const TIMELINE = [
@@ -141,11 +142,20 @@ final class Outbox
     /** item_update hook of Ticket. */
     public static function onTicketUpdate(Ticket $ticket): void
     {
-        if (self::isMuted() || Settings::get('push_ticket_changes') !== '1') {
+        if (self::isMuted()) {
             return;
         }
         $changed = array_values(array_intersect(self::WATCHED_FIELDS, (array) ($ticket->updates ?? [])));
         if ($changed === []) {
+            return;
+        }
+
+        // The priority field of the work items follows the priority of the ticket (table of their project, read
+        // when sending). Queued whatever the switches of the comments: it is a setting of the project.
+        if (in_array('priority', $changed, true) && (int) ($ticket->oldvalues['priority'] ?? 0) !== (int) $ticket->fields['priority']) {
+            self::enqueue($ticket->getID(), self::KIND_PRIORITY, (int) $ticket->fields['priority']);
+        }
+        if (Settings::get('push_ticket_changes') !== '1') {
             return;
         }
 
@@ -193,13 +203,18 @@ final class Outbox
 
         try {
             $links = $DB->request([
-                'SELECT' => ['id'],
+                'SELECT' => ['id', 'projects_id'],
                 'FROM'   => Link::getTable(),
                 'WHERE'  => ['tickets_id' => $tickets_id, 'state' => Link::STATE_OPENED],
             ]);
             $now   = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
             $user  = (int) Session::getLoginUserID();
+            $projects = $kind === self::KIND_PRIORITY ? Project::all() : [];
             foreach ($links as $link) {
+                // The priority is only queued for the work items of a project that follows it.
+                if ($kind === self::KIND_PRIORITY && trim((string) ($projects[(int) $link['projects_id']]['priority_field'] ?? '')) === '') {
+                    continue;
+                }
                 if ($kind === self::KIND_DOCUMENT && self::documentKnown((int) $link['id'], $items_id)) {
                     continue; // already queued or already in Azure DevOps (attached at the creation, for instance)
                 }
@@ -300,10 +315,18 @@ final class Outbox
 
             try {
                 $clients[$projects_id] ??= Project::client($project);
-                $sent = self::send($row, $link, $clients[$projects_id]);
+                $sent = self::send($row, $link, $clients[$projects_id], $project);
                 self::finish($row, $sent ? self::STATE_SENT : self::STATE_SKIPPED, null);
                 $stats[$sent ? 'sent' : 'skipped']++;
             } catch (AdoException $e) {
+                if ($row['kind'] === self::KIND_PRIORITY && !$e->isGlobal() && $e->getKind() !== AdoException::RATE_LIMIT) {
+                    // Azure DevOps refuses the value or the field (setting of the project): retrying would not help,
+                    // and the comments of the work item must not wait for it.
+                    self::finish($row, self::STATE_FAILED, $e->getMessage());
+                    $stats['failed']++;
+                    self::log($task, sprintf('[%s] priority of work item %d: %s', $project['name'], $link['workitem_id'], $e->getMessage()));
+                    continue;
+                }
                 $blocked_links[$links_id] = true;
                 if ($e->isGlobal()) {
                     // Token refused, Azure DevOps unreachable...: the whole project waits for the next run.
@@ -347,7 +370,7 @@ final class Outbox
     /**
      * @return bool true if something was sent, false if there was nothing (left) to send
      */
-    private static function send(array $row, array $link, AdoClient $client): bool
+    private static function send(array $row, array $link, AdoClient $client, array $project): bool
     {
         $payload = $row['payload'] !== null ? (array) json_decode((string) $row['payload'], true) : [];
 
@@ -355,6 +378,7 @@ final class Outbox
             self::KIND_FOLLOWUP, self::KIND_TASK, self::KIND_SOLUTION => self::sendTimelineItem($row, $link, $client),
             self::KIND_TICKET   => self::sendTicketChanges($row, $link, $client, $payload),
             self::KIND_DOCUMENT => self::sendDocument($row, $link, $client),
+            self::KIND_PRIORITY => self::sendPriority($row, $link, $client, $project),
             default             => false,
         };
     }
@@ -460,6 +484,25 @@ final class Outbox
         }
 
         $client->addComment((int) $link['workitem_id'], self::limit($html));
+
+        return true;
+    }
+
+    /** The priority field of the work item gets the value of the current priority of the ticket. */
+    private static function sendPriority(array $row, array $link, AdoClient $client, array $project): bool
+    {
+        $ticket = new Ticket();
+        if (!$ticket->getFromDB((int) $row['tickets_id'])) {
+            return false;
+        }
+        if (Project::isFollowupOnlyType($project, (string) $link['workitem_type'])) {
+            return false; // an Epic groups many tickets: it has no priority of its own to follow
+        }
+        $priority = Project::priorityValue($project, (int) $ticket->fields['priority']);
+        if ($priority === null) {
+            return false; // the project does not follow the priority (or no value for this one)
+        }
+        $client->updateFields((int) $link['workitem_id'], [$priority[0] => $priority[1]]);
 
         return true;
     }

@@ -19,7 +19,7 @@ $Q "alter table glpi_plugin_azuredevops_projects drop column auth_mode, drop col
 $Q "alter table glpi_plugin_azuredevops_projects force"
 $Q "update glpi_profilerights set rights=1 where name='plugin_azuredevops_workitem' and profiles_id=4; delete from glpi_configs where context='plugin:azuredevops' and name='creation_followup_private'; update glpi_plugins set version='1.0.0' where directory='azuredevops';"
 # 1.0.12 had no queue, no automatic action to send it, no push_* settings (an administrator's choice must be kept)
-$Q "alter table glpi_plugin_azuredevops_projects drop column state_map"
+$Q "alter table glpi_plugin_azuredevops_projects drop column state_map, drop column priority_field, drop column priority_map"
 $Q "drop table if exists glpi_plugin_azuredevops_outbox, glpi_plugin_azuredevops_documents; delete from glpi_crontasks where itemtype like '%Azuredevops%' and name='PushToWorkItems'; delete from glpi_configs where context='plugin:azuredevops' and name in ('push_followups','push_documents'); update glpi_configs set value='0' where context='plugin:azuredevops' and name='push_ticket_changes';"
 rm -rf files/_cache/*
 php bin/console plugin:install azuredevops --username=glpi --allow-superuser -n >/dev/null 2>&1   # first call only marks it "to update"
@@ -30,6 +30,7 @@ check "plugin active (state 1) and version current" "$($Q "select concat(state,'
 check "rights chosen by the administrators are kept" "$($Q "select rights from glpi_profilerights where name='plugin_azuredevops_workitem' and profiles_id=4")" "1"
 check "missing setting added back" "$($Q "select count(*) from glpi_configs where context='plugin:azuredevops' and name='creation_followup_private'")" "1"
 check "two automatic actions (check the work items, send the changes)" "$($Q "select group_concat(name order by name) from glpi_crontasks where itemtype like '%Azuredevops%'")" "CheckWorkItems,PushToWorkItems"
+check "the priority field and table of 1.0.15 are added to the projects" "$($Q "select count(*) from information_schema.columns where table_schema=database() and table_name='glpi_plugin_azuredevops_projects' and column_name in ('priority_field','priority_map')")" "2"
 check "the state table of 1.0.14 is added to the projects" "$($Q "select count(*) from information_schema.columns where table_schema=database() and table_name='glpi_plugin_azuredevops_projects' and column_name='state_map'")" "1"
 check "the queue tables of 1.0.13 are created" "$($Q "select count(*) from information_schema.tables where table_schema=database() and table_name in ('glpi_plugin_azuredevops_outbox','glpi_plugin_azuredevops_documents')")" "2"
 check "the new settings are added (on), the one already set is kept" "$($Q "select group_concat(concat(name,'=',value) order by name) from glpi_configs where context='plugin:azuredevops' and name like 'push%'")" "push_documents=1,push_followups=1,push_ticket_changes=0"

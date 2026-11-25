@@ -374,6 +374,27 @@ class AdoClient
     }
 
     /**
+     * Set fields of an existing work item.
+     *
+     * @param array<string, string|int> $fields reference name => value
+     */
+    public function updateFields(int $id, array $fields): void
+    {
+        if ($fields === []) {
+            return;
+        }
+        $ops = [];
+        foreach ($fields as $reference => $value) {
+            $ops[] = ['op' => 'add', 'path' => '/fields/' . $reference, 'value' => $value];
+        }
+
+        $this->request('PATCH', $this->project_url . '_apis/wit/workitems/' . $id, [
+            'body'    => json_encode($ops, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'headers' => ['Content-Type' => 'application/json-patch+json'],
+        ]);
+    }
+
+    /**
      * Add a comment (HTML) to the discussion of a work item.
      *
      * @return int id of the comment

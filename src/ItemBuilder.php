@@ -72,6 +72,10 @@ final class ItemBuilder
         foreach (Project::defaultFields($project, $type) as $reference => $value) {
             $fields[$reference] = self::resolve($value, $ticket);
         }
+        // The priority of the ticket, as the table of the project says (GLPI is the reference).
+        if (($priority = Project::priorityValue($project, (int) $ticket->fields['priority'])) !== null) {
+            $fields[$priority[0]] = $priority[1];
+        }
         foreach ($chosen_fields as $reference => $value) {
             $fields[$reference] = $value;
         }

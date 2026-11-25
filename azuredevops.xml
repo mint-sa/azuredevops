@@ -19,6 +19,7 @@ Create a work item (User Story, Product Backlog Item, Issue...) from a ticket in
 * Works with any process template, including custom states (state categories are read from Azure DevOps)
 * The ticket is solved only when all its work items are done
 * The status of the ticket can follow the state of its work items (a table per project)
+* A field of the work item can follow the priority of the ticket (custom picklists included)
 * What is added to the ticket afterwards (followups, tasks, solutions, changes, files) is sent to the work items as comments and attachments
 * Safe handling of moved, removed, deleted or unreachable work items, expired credentials; failed actions are rolled back and retried
 * English and French
@@ -32,6 +33,7 @@ Créez un élément de travail (User Story, Product Backlog Item, Issue...) depu
 * Compatible avec tout modèle de processus, états personnalisés compris (les catégories d'état sont lues dans Azure DevOps)
 * Le ticket n'est résolu que quand tous ses éléments sont terminés
 * Le statut du ticket peut suivre l'état de ses éléments (une table par projet)
+* Un champ de l'élément peut suivre la priorité du ticket (listes personnalisées comprises)
 * Ce qui est ajouté ensuite au ticket (suivis, tâches, solutions, modifications, fichiers) est envoyé aux éléments en commentaires et pièces jointes
 * Gestion sûre des éléments déplacés, retirés, supprimés ou inaccessibles, des identifiants expirés ; les actions en échec sont annulées puis rejouées
 * Anglais et français
@@ -46,6 +48,11 @@ Créez un élément de travail (User Story, Product Backlog Item, Issue...) depu
         <author>Azure DevOps plugin contributors</author>
     </authors>
     <versions>
+        <version>
+            <num>1.0.15</num>
+            <compatibility>~11.0.0</compatibility>
+            <download_url>https://github.com/mint-sa/azuredevops/releases/download/1.0.15/glpi-azuredevops-1.0.15.tar.bz2</download_url>
+        </version>
         <version>
             <num>1.0.14</num>
             <compatibility>~11.0.0</compatibility>
