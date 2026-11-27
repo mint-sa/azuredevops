@@ -158,11 +158,15 @@ check('completion tab: an unknown choice for the requester refuses the form', se
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 2)[1], f'{P}/Config'), '_tab': 'creation', 'title_template': title0, 'include_people': '1', 'upload_attachments': '1', 'max_attachment_mb': '10', 'creation_followup': '1', 'creation_followup_private': '1', 'notify_requester_text': ''})
 check('creation tab: back to its original values', setting('title_template') == title0 and setting('include_people') == '1')
 s6, c6 = config_tab(a, 6)
+check('after-the-creation tab: the comments of Azure DevOps (private / public / not brought back)', 'name="pull_comments"' in c6 and all(f'value="{v}"' in c6 for v in ('private', 'public', 'none')))
 check('after-the-creation tab: its three switches and the state of the queue', s6 == 200 and all(f'name="push_{n}"' in c6 for n in ('followups', 'ticket_changes', 'documents')) and either(c6, 'Waiting to be sent', 'En attente d') and 'PushToWorkItems' in c6, text(c6)[:200])
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(c6, f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_documents': '1', 'title_template': 'NOT HERE'})
 check('after-the-creation tab: a switch left unticked is saved as off, the other tabs are untouched', s_ in (302, 303) and setting('push_ticket_changes') == '0' and setting('push_followups') == '1' and setting('title_template') == title0, str(s_))
-s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 6)[1], f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_ticket_changes': '1', 'push_documents': '1'})
-check('after-the-creation tab: back to everything on', setting('push_ticket_changes') == '1')
+s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 6)[1], f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_ticket_changes': '1', 'push_documents': '1', 'pull_comments': 'public'})
+check('after-the-creation tab: back to everything on, comments as public followups', setting('push_ticket_changes') == '1' and setting('pull_comments') == 'public')
+s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 6)[1], f'{P}/Config'), '_tab': 'sync', 'pull_comments': 'everyone'})
+check('a forged value for the comments is refused', setting('pull_comments') == 'public')
+a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 6)[1], f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_ticket_changes': '1', 'push_documents': '1', 'pull_comments': 'private'})
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(c4, f'{P}/Config'), '_tab': 'nope', 'title_template': 'x'})
 check('an unknown tab saves nothing', setting('title_template') == title0)
 
@@ -209,7 +213,10 @@ check('work items zone stored', sql(f"select concat(workitem_type,'|',parent_typ
 nc2 = project_tab(a, new_id, 2)[1]
 check('work items tab: one line per state read from Azure DevOps, to choose the status of the ticket', all(f'name="state_map[{st}]"' in nc2 for st in ('To Do', 'Doing', 'Done')) and either(nc2, 'No change', 'Ne rien changer'), text(nc2)[:200])
 s, _, _ = post_zone(new_id, 'work_items', {'workitem_type': 'Issue', 'parent_types[]': ['Epic'], 'followup_only_types[]': ['Epic'], 'done_categories[]': ['Completed'],
-                                           'state_map[To Do]': '1', 'state_map[Doing]': '3', 'state_map[Done]': '0', 'state_map[Forged]': '99'})
+                                           'state_map[To Do]': '1', 'state_map[Doing]': '3', 'state_map[Done]': '0', 'state_map[Forged]': '99',
+                                           'status_map[1]': 'To Do', 'status_map[3]': 'Doing', 'status_map[2]': '', 'status_map[5]': 'Done'})
+check('second table stored: empty lines and Solved left out', sql(f"select status_map from glpi_plugin_azuredevops_projects where id={new_id}") == '{"1":"To Do","3":"Doing"}')
+check('work items tab: the second table, one line per GLPI status that can move the work item (not Solved/Closed)', all(f'name="status_map[{v}]"' in nc2 for v in (1, 2, 3, 4)) and 'name="status_map[5]"' not in nc2 and 'name="status_map[6]"' not in nc2)
 check('state table stored: "no change" and unknown statuses left out', sql(f"select state_map from glpi_plugin_azuredevops_projects where id={new_id}") == '{"To Do":1,"Doing":3}')
 nc2 = project_tab(a, new_id, 2)[1]
 check('the chosen statuses are shown selected', re.search(r'name="state_map\[Doing\]"[^>]*>.*?<option value="3" selected', nc2, re.S) is not None)
@@ -222,6 +229,10 @@ nc3 = project_tab(a, new_id, 3)[1]
 check('the allowed values of the chosen field are suggested', '<datalist id="ado_pvalues">' in nc3 and '<option value="4"></option>' in nc3 and 'value="1"' in nc3)
 s, _, h = post_zone(new_id, 'fields', {'default_tags[]': ['glpi'], 'priority_field': 'not a reference'})
 check('a wrong reference name is refused, nothing saved', sql(f"select priority_field from glpi_plugin_azuredevops_projects where id={new_id}") == 'Microsoft.VSTS.Common.Priority')
+nc3 = project_tab(a, new_id, 3)[1]
+check('the required field filled by the priority of the ticket is shown as such', either(nc3, 'From the priority of the ticket', 'Rempli par la priorité du ticket'))
+post_zone(new_id, 'fields', {'default_tags[]': ['glpi'], 'priority_field': ''})
+check('priority field removed: back to the default', sql(f"select coalesce(priority_field,'') from glpi_plugin_azuredevops_projects where id={new_id}") == '')
 check('another tab of the project keeps the state table', sql(f"select state_map from glpi_plugin_azuredevops_projects where id={new_id}") == '{"To Do":1,"Doing":3}')
 nc1 = project_tab(a, new_id, 1)[1]; nc2 = project_tab(a, new_id, 2)[1]; nc3 = project_tab(a, new_id, 3)[1]
 check('types now offered as a list', re.search(r'<select id="ado_type"', nc2) is not None and 'value="Issue" selected' in nc2)

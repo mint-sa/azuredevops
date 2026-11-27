@@ -898,7 +898,7 @@ ok('comment: the attached file is listed with its link', str_contains($c[0], 'At
 $rels = array_values(array_filter(item($ws)['relations'] ?? [], fn($r) => $r['rel'] === 'AttachedFile'));
 ok('the file of the followup is attached to the work item (not the inline image)', count(item($ws)['relations']) === $before + 1 && count(array_filter($rels, fn($r) => ($r['attributes']['comment'] ?? '') === 'logs.txt')) === 1, json_encode($rels));
 ok('a private followup is sent too, marked as private', str_contains($c[1], 'note interne') && str_contains($c[1], 'private'), $c[1] ?? '');
-ok('the comments API is called in its preview version', count(array_filter(requests('/comments'), fn($r) => str_contains($r['query'], 'api-version=7.1-preview.4'))) === 2);
+ok('the comments API is called in its preview version', count(array_filter(requests('POST'), fn($r) => str_ends_with($r['path'], '/comments') && str_contains($r['query'], 'api-version=7.1-preview.4'))) === 2);
 ok('rows marked as sent', count($outbox($ts->getID(), 'sent')) === 2);
 
 echo "== After the creation: changes of the ticket\n";
@@ -1069,6 +1069,135 @@ mock('/_mock/rules', ['project' => 'Toto', 'type' => 'User Story', 'fields' => [
 $tp->update(['id' => $tp->getID(), 'priority' => 4]);
 Outbox::run();
 ok('no field set for the project: nothing queued, the work item is left alone', (item($wp)['fields']['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d'] ?? null) === '06 - Non priorisé' && count(array_filter($outbox($tp->getID(), 'pending'), fn($r) => $r['kind'] === 'priority')) === 0);
+
+echo "== 1.0.16: comments written in Azure DevOps come back as followups\n";
+$fups = function (int $tid): array { global $DB; return array_values(iterator_to_array($DB->request(['FROM' => 'glpi_itilfollowups', 'WHERE' => ['itemtype' => 'Ticket', 'items_id' => $tid, 'content' => ['LIKE', '%in Azure DevOps by%']], 'ORDER' => 'id']))); };
+Settings::save(['pull_comments' => 'private', 'push_followups' => '1']);
+$DB->update(Project::getTable(), ['state_map' => null, 'status_map' => null, 'priority_field' => null], ['id' => $toto]);
+$tc = newTicket('comments come back');
+$mc = Link::createFromTicket($tc, $toto, 2, 0, '', true, 'none');
+$wc = (int) $mc['link']->fields['workitem_id'];
+ok('a created work item: every comment from now on comes back', (int) linkOf((int) $mc['link']->getID())['last_comment_id'] === 0);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $tc->getID(), 'users_id' => 2, 'content' => '<p>question from support</p>']);
+Outbox::run();
+mock('/_mock/comment', ['id' => $wc, 'text' => '<p>Fix in progress <img src="https://dev.azure.com/acme/_apis/wit/attachments/abc?fileName=shot.png" alt="shot.png"></p>', 'by' => 'Jane Dev']);
+mock('/_mock/comment', ['id' => $wc, 'text' => '<p>removed</p>', 'by' => 'Jane Dev', 'deleted' => true]);
+$q = count($outbox($tc->getID()));
+runCron(); login();
+$f = $fups($tc->getID());
+ok('the comment of the developer is a followup of the ticket, with its author', count($f) === 1 && str_contains($f[0]['content'], 'Jane Dev') && str_contains($f[0]['content'], 'Fix in progress'), json_encode(array_column($f, 'content')));
+ok('private followup (setting)', (int) ($f[0]['is_private'] ?? 0) === 1);
+ok('its image (stored in Azure DevOps, needs signing in) becomes a link', str_contains($f[0]['content'] ?? '', '[shot.png]') && !str_contains($f[0]['content'] ?? '', '<img'), $f[0]['content'] ?? '');
+ok('the comment sent by the plugin and the deleted one are not brought back', count($f) === 1);
+ok('the followup is not sent back to Azure DevOps (no ping-pong)', count($outbox($tc->getID())) === $q);
+$before = count(requests('GET /acme/Toto/_apis/wit/workItems/' . $wc . '/comments'));
+// last check well after the last change of the work item
+$DB->update(Link::getTable(), ['date_last_check' => date('Y-m-d H:i:s', time() + 600)], ['id' => $mc['link']->getID()]);
+runCron(); login();
+ok('no new comment: the comments are not read again (count unchanged)', count(requests('GET /acme/Toto/_apis/wit/workItems/' . $wc . '/comments')) === $before && count($fups($tc->getID())) === 1);
+mock('/_mock/comment', ['id' => $wc, 'markdown' => "test 16h28\nsecond line", 'rendered' => '<div>test 16h28<br>second line</div>', 'by' => 'Julien VINCENT']);
+runCron(); login();
+$f = $fups($tc->getID());
+ok('a comment typed in the editor of Azure DevOps (Markdown): its text comes back, from the rendered HTML', count($f) === 2 && str_contains($f[1]['content'], 'test 16h28') && !str_contains($f[1]['content'], 'empty comment'), $f[1]['content'] ?? '');
+ok('the HTML is asked for ($expand=renderedText)', count(array_filter(requests('GET /acme/Toto/_apis/wit/workItems/' . $wc . '/comments'), fn($r) => str_contains(urldecode($r['query']), '$expand=renderedText'))) > 0);
+ok('without rendered HTML, the Markdown text is shown with its line breaks', GlpiPlugin\Azuredevops\AdoClient::commentHtml(['text' => "a < b\nc", 'format' => 'markdown']) === '<p>a &lt; b<br />' . "\n" . 'c</p>');
+// A comment deleted then another one written: the number of comments does not change, the work item does.
+$DB->update(Link::getTable(), ['date_last_check' => date('Y-m-d H:i:s', time() - 3600)], ['id' => $mc['link']->getID()]);
+mock('/_mock/uncomment', ['id' => $wc]);
+mock('/_mock/comment', ['id' => $wc, 'markdown' => 'written after a deletion', 'by' => 'Julien VINCENT']);
+runCron(); login();
+ok('a comment deleted, another written (same number of comments): the new one comes back', count($fups($tc->getID())) === 3 && str_contains($fups($tc->getID())[2]['content'], 'written after a deletion'));
+Settings::save(['pull_comments' => 'public']);
+mock('/_mock/comment', ['id' => $wc, 'text' => '<p>Deployed on recette</p>', 'by' => 'John Dev']);
+runCron(); login();
+$f = $fups($tc->getID());
+ok('public setting: public followup', count($f) === 4 && (int) $f[3]['is_private'] === 0 && str_contains($f[3]['content'], 'Deployed on recette'));
+Settings::save(['pull_comments' => 'none']);
+mock('/_mock/comment', ['id' => $wc, 'text' => '<p>not wanted</p>', 'by' => 'John Dev']);
+runCron(); login();
+ok('setting off: nothing comes back', count($fups($tc->getID())) === 4);
+Settings::save(['pull_comments' => 'private']);
+runCron(); login();
+ok('switched on again: only what is new since... (the skipped one is not replayed)', in_array(count($fups($tc->getID())), [4, 5], true));
+
+$tl = newTicket('linked item with history');
+// A work item that exists before being linked: created from another ticket, then that link forgotten.
+$tl0 = newTicket('creates the item');
+$ml0 = Link::createFromTicket($tl0, $toto, 2, 0, '', true, 'none');
+$oid = (int) $ml0['link']->fields['workitem_id'];
+$DB->delete(Link::getTable(), ['id' => $ml0['link']->getID()]);
+if ($oid > 0) {
+    mock('/_mock/comment', ['id' => $oid, 'text' => '<p>old discussion</p>', 'by' => 'Jane Dev']);
+    Link::linkExisting($tl, $toto, $oid, 2);
+    runCron(); login();
+    ok('a linked work item: its past comments are not brought back', $fups($tl->getID()) === []);
+    mock('/_mock/comment', ['id' => $oid, 'text' => '<p>new remark</p>', 'by' => 'Jane Dev']);
+    runCron(); login();
+    ok('...the new ones are', count($fups($tl->getID())) === 1 && str_contains($fups($tl->getID())[0]['content'], 'new remark'));
+}
+
+echo "== 1.0.16: the status given in GLPI moves the work item\n";
+$DB->update(Project::getTable(), [
+    'state_map'  => json_encode(['New' => Ticket::INCOMING, 'Active' => Ticket::PLANNED, 'Resolved' => Ticket::WAITING, 'Closed' => Ticket::SOLVED]),
+    'status_map' => json_encode(Project::decodeStatusMap([Ticket::INCOMING => 'New', Ticket::ASSIGNED => 'Active', Ticket::PLANNED => 'Active', Ticket::WAITING => 'Resolved', Ticket::SOLVED => 'Closed'])),
+], ['id' => $toto]);
+ok('Solved/Closed cannot move the work item (the end is decided in Azure DevOps)', !array_key_exists(Ticket::SOLVED, Project::decodeStatusMap([Ticket::SOLVED => 'Closed'])));
+$tr = newTicket('status goes up');
+$mr = Link::createFromTicket($tr, $toto, 2, 0, '', true, 'none');
+$wr = (int) $mr['link']->fields['workitem_id'];
+$tr->update(['id' => $tr->getID(), 'status' => Ticket::WAITING]);
+Outbox::run();
+ok('Pending in GLPI -> Resolved in Azure DevOps', item($wr)['fields']['System.State'] === 'Resolved');
+$q = count($outbox($tr->getID()));
+runCron(); login();
+ok('...the next check takes it as known: the ticket stays pending, nothing sent back', status($tr->getID()) === Ticket::WAITING && count($outbox($tr->getID())) === $q);
+$tr->update(['id' => $tr->getID(), 'status' => Ticket::PLANNED]);
+Outbox::run();
+ok('Processing (planned) -> Active', item($wr)['fields']['System.State'] === 'Active');
+$patches = count(requests('PATCH /acme/Toto/_apis/wit/workitems/' . $wr));
+$tr->update(['id' => $tr->getID(), 'status' => Ticket::ASSIGNED]);
+Outbox::run();
+ok('a status the current state already stands for: the work item is not touched', count(requests('PATCH /acme/Toto/_apis/wit/workitems/' . $wr)) === $patches);
+mock('/_mock/state', ['id' => $wr, 'state' => 'New']);
+runCron(); login();
+ok('a change made in Azure DevOps still gives the ticket its status (New -> New)...', status($tr->getID()) === Ticket::INCOMING);
+ok('...and is not sent back (no ping-pong)', count(array_filter($outbox($tr->getID(), 'pending'), fn($r) => $r['kind'] === 'status')) === 0 && item($wr)['fields']['System.State'] === 'New');
+mock('/_mock/state', ['id' => $wr, 'state' => 'Closed']);
+$tr->update(['id' => $tr->getID(), 'status' => Ticket::WAITING]);
+Outbox::run();
+ok('the work is over in Azure DevOps: a status given in GLPI does not reopen it', item($wr)['fields']['System.State'] === 'Closed');
+// (adding a followup to a pending ticket puts it back to "Processing": the status sent is the current one)
+$DB->update(Project::getTable(), ['state_map' => null, 'status_map' => json_encode([Ticket::INCOMING => 'Bogus', Ticket::ASSIGNED => 'Bogus', Ticket::PLANNED => 'Bogus', Ticket::WAITING => 'Bogus'])], ['id' => $toto]);
+$tb = newTicket('status refused');
+$mb2 = Link::createFromTicket($tb, $toto, 2, 0, '', true, 'none');
+$tb->update(['id' => $tb->getID(), 'status' => Ticket::WAITING]);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $tb->getID(), 'users_id' => 2, 'content' => '<p>after the refused state</p>']);
+Outbox::run();
+$rs2 = array_values(array_filter($outbox($tb->getID()), fn($r) => $r['kind'] === 'status'));
+ok('a state refused by Azure DevOps: given up at once, the comments go on', ($rs2[0]['state'] ?? '') === 'failed' && str_contains(end($comments((int) $mb2['link']->fields['workitem_id'])), 'after the refused state'), json_encode($rs2));
+$DB->update(Project::getTable(), ['status_map' => null, 'state_map' => null], ['id' => $toto]);
+$tb->update(['id' => $tb->getID(), 'status' => Ticket::WAITING]);
+ok('no second table: nothing queued', count(array_filter($outbox($tb->getID(), 'pending'), fn($r) => $r['kind'] === 'status')) === 0);
+
+echo "== 1.0.16: opening the tab of the ticket checks its work items\n";
+$to = newTicket('tab opened');
+$mo = Link::createFromTicket($to, $toto, 2, 0, '', true, 'none');
+mock('/_mock/state', ['id' => (int) $mo['link']->fields['workitem_id'], 'state' => 'Active']);
+$DB->update(Link::getTable(), ['date_last_check' => date('Y-m-d H:i:s', time() - 3600)], ['id' => $mo['link']->getID()]);
+ob_start(); Link::showForTicket($to); ob_end_clean(); login();
+ok('opening the tab: a work item not checked for a minute is checked at once', linkOf((int) $mo['link']->getID())['ado_state'] === 'Active');
+$n = count(requests('workitemsbatch')) + count(requests('GET /acme/Toto/_apis/wit/workitems/'));
+ob_start(); Link::showForTicket($to); ob_end_clean(); login();
+ok('opened again right after: not checked again', count(requests('workitemsbatch')) + count(requests('GET /acme/Toto/_apis/wit/workitems/')) === $n);
+
+echo "== 1.0.16: a required field filled by the priority of the ticket is shown as such\n";
+$DB->update(Project::getTable(), ['priority_field' => 'Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d', 'priority_map' => json_encode([3 => '04 - Nice to have'])], ['id' => $toto]);
+mock('/_mock/rules', ['project' => 'Toto', 'type' => 'User Story', 'fields' => ['Custom.b9dda00f-15fb-4632-9d30-30b09ca6bc8d' => ['name' => 'Priorité', 'allowed' => ['04 - Nice to have']]]]);
+Project::testAndCache($toto);
+$rf = array_values(array_filter(Project::requiredFields(Project::find($toto), 'User Story'), fn($f) => str_starts_with($f['ref'], 'Custom.b9dda00f')));
+ok('the field is marked as filled from the priority', ($rf[0]['by_priority'] ?? false) === true && ($rf[0]['covered'] ?? false) === true, json_encode($rf));
+mock('/_mock/rules', ['project' => 'Toto', 'type' => 'User Story', 'fields' => []]);
+$DB->update(Project::getTable(), ['priority_field' => null, 'priority_map' => null], ['id' => $toto]);
 
 echo "== Clean-up: purge, projects, groups\n";
 $tid = $tv->getID();

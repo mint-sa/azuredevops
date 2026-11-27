@@ -121,6 +121,12 @@ Onglet **Azure DevOps** du ticket :
 
 Dans l'onglet **Champs** du projet, section *Priorité de l'élément de travail* : indiquez le nom de référence du champ (un champ personnalisé à liste comme `Custom.Priorite` convient ; les champs à liste lus dans Azure DevOps sont proposés) et sa valeur pour chacune des 6 priorités de GLPI (les valeurs autorisées sont proposées). La valeur est appliquée à la création de l'élément et à chaque changement de priorité du ticket : GLPI fait référence. Une valeur refusée par Azure DevOps est signalée dans la file de l'onglet *Après la création* sans bloquer les commentaires.
 
+## Dans les deux sens
+
+- **Le statut donné dans GLPI fait avancer l'élément** : seconde table de l'onglet *Éléments de travail* (Nouveau, En cours (Attribué), En cours (Planifié), En attente → un état). Rien ne change si l'état de l'élément correspond déjà à ce statut dans la première table, ni si le travail est terminé dans Azure DevOps ; Résolu et Clos ne sont pas proposés (la fin est décidée dans Azure DevOps).
+- **Les commentaires écrits dans Azure DevOps reviennent en suivis** du ticket (privés par défaut, réglable dans l'onglet *Après la création*), sans ceux que le plugin a écrits lui-même.
+- **Ouvrir l'onglet du ticket vérifie ses éléments** non vérifiés depuis une minute : plus besoin du bouton *Actualiser*.
+
 ## Le statut du ticket suit l'état de l'élément
 
 Les statuts de GLPI sont fixes (Nouveau, En cours (Attribué), En cours (Planifié), En attente, Résolu, Clos) et ne correspondent pas aux états de votre processus Azure DevOps. Dans l'onglet **Éléments de travail** du projet, une table liste les états lus dans Azure DevOps et associe à chacun le statut que prend le ticket (ou *Ne rien changer*) :
@@ -165,7 +171,7 @@ Remplacez le dossier, videz le cache de GLPI (`php bin/console cache:clear`), pu
 
 ## Limites connues
 
-- GLPI → Azure DevOps uniquement : les commentaires écrits dans Azure DevOps ne remontent pas dans GLPI. La modification ou la suppression d'un suivi déjà envoyé n'est pas répercutée. Un élément rouvert après avoir été terminé n'est plus suivi.
+- La modification ou la suppression d'un suivi déjà envoyé n'est pas répercutée. Un élément rouvert après avoir été terminé n'est plus suivi.
 - Les pull requests ne sont pas affichées.
 - Délai de détection d'environ 5 minutes (interrogation périodique, pas de service hook).
 - Azure DevOps Services (`dev.azure.com`). Azure DevOps Server (sur site) a une autre structure d'URL et n'est pas pris en charge.

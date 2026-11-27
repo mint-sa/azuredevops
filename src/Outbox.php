@@ -36,6 +36,8 @@ final class Outbox
 {
     public const TABLE      = 'glpi_plugin_azuredevops_outbox';
     public const DOCS_TABLE = 'glpi_plugin_azuredevops_documents';
+    /** Comments the plugin wrote in Azure DevOps: never brought back to GLPI. */
+    public const COMMENTS_TABLE = 'glpi_plugin_azuredevops_comments';
 
     public const KIND_FOLLOWUP = 'followup';
     public const KIND_TASK     = 'task';
@@ -43,6 +45,7 @@ final class Outbox
     public const KIND_TICKET   = 'ticket';
     public const KIND_DOCUMENT = 'document';
     public const KIND_PRIORITY = 'priority';
+    public const KIND_STATUS   = 'status';
 
     /** Timeline items sent as comments: kind => GLPI class. */
     private const TIMELINE = [
@@ -155,6 +158,11 @@ final class Outbox
         if (in_array('priority', $changed, true) && (int) ($ticket->oldvalues['priority'] ?? 0) !== (int) $ticket->fields['priority']) {
             self::enqueue($ticket->getID(), self::KIND_PRIORITY, (int) $ticket->fields['priority']);
         }
+        // The state of the work items follows the status a technician gives to the ticket (second table of their
+        // project). The statuses the plugin gives itself are muted above: no ping-pong.
+        if (in_array('status', $changed, true) && (int) ($ticket->oldvalues['status'] ?? 0) !== (int) $ticket->fields['status']) {
+            self::enqueue($ticket->getID(), self::KIND_STATUS, (int) $ticket->fields['status']);
+        }
         if (Settings::get('push_ticket_changes') !== '1') {
             return;
         }
@@ -184,6 +192,7 @@ final class Outbox
         $DB->delete(self::TABLE, ['tickets_id' => $ticket->getID()]);
         if ($links !== []) {
             $DB->delete(self::DOCS_TABLE, ['links_id' => $links]);
+            $DB->delete(self::COMMENTS_TABLE, ['links_id' => $links]);
         }
     }
 
@@ -209,10 +218,13 @@ final class Outbox
             ]);
             $now   = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
             $user  = (int) Session::getLoginUserID();
-            $projects = $kind === self::KIND_PRIORITY ? Project::all() : [];
+            $projects = in_array($kind, [self::KIND_PRIORITY, self::KIND_STATUS], true) ? Project::all() : [];
             foreach ($links as $link) {
-                // The priority is only queued for the work items of a project that follows it.
+                // The priority / the status are only queued for the work items of a project that follows them.
                 if ($kind === self::KIND_PRIORITY && trim((string) ($projects[(int) $link['projects_id']]['priority_field'] ?? '')) === '') {
+                    continue;
+                }
+                if ($kind === self::KIND_STATUS && Project::stateForStatus($projects[(int) $link['projects_id']] ?? [], $items_id) === null) {
                     continue;
                 }
                 if ($kind === self::KIND_DOCUMENT && self::documentKnown((int) $link['id'], $items_id)) {
@@ -319,12 +331,12 @@ final class Outbox
                 self::finish($row, $sent ? self::STATE_SENT : self::STATE_SKIPPED, null);
                 $stats[$sent ? 'sent' : 'skipped']++;
             } catch (AdoException $e) {
-                if ($row['kind'] === self::KIND_PRIORITY && !$e->isGlobal() && $e->getKind() !== AdoException::RATE_LIMIT) {
+                if (in_array($row['kind'], [self::KIND_PRIORITY, self::KIND_STATUS], true) && !$e->isGlobal() && $e->getKind() !== AdoException::RATE_LIMIT) {
                     // Azure DevOps refuses the value or the field (setting of the project): retrying would not help,
                     // and the comments of the work item must not wait for it.
                     self::finish($row, self::STATE_FAILED, $e->getMessage());
                     $stats['failed']++;
-                    self::log($task, sprintf('[%s] priority of work item %d: %s', $project['name'], $link['workitem_id'], $e->getMessage()));
+                    self::log($task, sprintf('[%s] %s of work item %d: %s', $project['name'], $row['kind'], $link['workitem_id'], $e->getMessage()));
                     continue;
                 }
                 $blocked_links[$links_id] = true;
@@ -379,6 +391,7 @@ final class Outbox
             self::KIND_TICKET   => self::sendTicketChanges($row, $link, $client, $payload),
             self::KIND_DOCUMENT => self::sendDocument($row, $link, $client),
             self::KIND_PRIORITY => self::sendPriority($row, $link, $client, $project),
+            self::KIND_STATUS   => self::sendStatus($row, $link, $client, $project),
             default             => false,
         };
     }
@@ -438,7 +451,7 @@ final class Outbox
             . self::content((string) ($fields['content'] ?? ''), $link, $client)
             . self::filesList($files);
 
-        $client->addComment((int) $link['workitem_id'], self::limit($html));
+        self::comment($link, $client, self::limit($html));
 
         return true;
     }
@@ -483,7 +496,7 @@ final class Outbox
             $html .= '<p><b>' . self::esc(__('New description of the ticket:', 'azuredevops')) . '</b></p><blockquote>' . $description . '</blockquote>';
         }
 
-        $client->addComment((int) $link['workitem_id'], self::limit($html));
+        self::comment($link, $client, self::limit($html));
 
         return true;
     }
@@ -507,6 +520,43 @@ final class Outbox
         return true;
     }
 
+    /**
+     * The work item takes the state that the table of its project gives to the current status of the ticket, unless
+     * its state already stands for that status (05, 06, 07... all mean "Processing (planned)": a technician setting
+     * that status must not pull the work item back to 05), or the work is over in Azure DevOps.
+     */
+    private static function sendStatus(array $row, array $link, AdoClient $client, array $project): bool
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $ticket = new Ticket();
+        if (!$ticket->getFromDB((int) $row['tickets_id']) || Project::isFollowupOnlyType($project, (string) $link['workitem_type'])) {
+            return false;
+        }
+        $status = (int) $ticket->fields['status'];
+        $target = Project::stateForStatus($project, $status);
+        if ($target === null) {
+            return false; // changed again meanwhile, to a status that moves nothing
+        }
+
+        $item    = $client->getWorkItem((int) $link['workitem_id']);
+        $current = (string) $item['state'];
+        if (strcasecmp($current, $target) === 0 || Project::mappedStatus($project, $current) === $status) {
+            return false;
+        }
+        $category = Project::stateCategory($project, (string) $item['type'], $current);
+        if (in_array($category, [Project::CAT_COMPLETED, Project::CAT_REMOVED], true) || Project::mappedStatus($project, $current) === Ticket::SOLVED) {
+            return false; // the end of the work is decided in Azure DevOps
+        }
+
+        $client->updateFields((int) $link['workitem_id'], ['System.State' => $target]);
+        // Known as the current state: the next check does not take it for a change made in Azure DevOps.
+        $DB->update(Link::getTable(), ['ado_state' => mb_substr($target, 0, 128)], ['id' => (int) $link['id']]);
+
+        return true;
+    }
+
     private static function sendDocument(array $row, array $link, AdoClient $client): bool
     {
         $files = self::attachDocuments($link, $client, [(int) $row['items_id']]);
@@ -518,9 +568,24 @@ final class Outbox
         $intro  = $author !== ''
             ? sprintf(__('Document added to ticket %1$s in GLPI by %2$s', 'azuredevops'), self::ticketLink((int) $row['tickets_id']), self::esc($author))
             : sprintf(__('Document added to ticket %s in GLPI', 'azuredevops'), self::ticketLink((int) $row['tickets_id']));
-        $client->addComment((int) $link['workitem_id'], '<p><i>' . $intro . '</i></p>' . self::filesList($files));
+        self::comment($link, $client, '<p><i>' . $intro . '</i></p>' . self::filesList($files));
 
         return true;
+    }
+
+    /** Post a comment and remember it, so that it is not brought back to GLPI as a followup. */
+    private static function comment(array $link, AdoClient $client, string $html): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $id = $client->addComment((int) $link['workitem_id'], $html);
+        $DB->insert(self::COMMENTS_TABLE, ['links_id' => (int) $link['id'], 'comment_id' => $id, 'date_creation' => date('Y-m-d H:i:s')]);
+    }
+
+    public static function isOwnComment(int $links_id, int $comment_id): bool
+    {
+        return countElementsInTable(self::COMMENTS_TABLE, ['links_id' => $links_id, 'comment_id' => $comment_id]) > 0;
     }
 
     // ------------------------------------------------------------ documents

@@ -150,6 +150,33 @@ function plugin_azuredevops_install(): bool
         }
     }
 
+    // 1.0.16: GLPI status => state of the work item (per project); comments of Azure DevOps brought back to GLPI.
+    if (!$DB->fieldExists(Project::getTable(), 'status_map')) {
+        $migration->addField(Project::getTable(), 'status_map', 'text', ['null' => true]);
+        $migration->migrationOneTable(Project::getTable());
+    }
+    if (!$DB->fieldExists(Link::getTable(), 'last_comment_id')) {
+        // null = the comments already there when the feature was installed are not brought back (only the new ones)
+        $migration->addField(Link::getTable(), 'last_comment_id', 'integer', ['null' => true, 'value' => null]);
+        $migration->addField(Link::getTable(), 'comment_count', 'integer', ['null' => true, 'value' => null]);
+        $migration->migrationOneTable(Link::getTable());
+        // The links that exist at the update: their past comments are not brought back, only the new ones.
+        $DB->update(Link::getTable(), ['last_comment_id' => null, 'comment_count' => null], [new \Glpi\DBAL\QueryExpression('1 = 1')]);
+    }
+    if (!$DB->tableExists(Outbox::COMMENTS_TABLE)) {
+        $migration->displayMessage('Installing ' . Outbox::COMMENTS_TABLE);
+        $DB->doQuery(
+            "CREATE TABLE `" . Outbox::COMMENTS_TABLE . "` (
+                `id`            INT {$key_sign} NOT NULL AUTO_INCREMENT,
+                `links_id`      INT {$key_sign} NOT NULL DEFAULT '0',
+                `comment_id`    INT {$key_sign} NOT NULL DEFAULT '0',
+                `date_creation` TIMESTAMP NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `unicity` (`links_id`, `comment_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collate} ROW_FORMAT=DYNAMIC"
+        );
+    }
+
     // 1.0.15: field of the work item that follows the priority of the ticket, and its values.
     if (!$DB->fieldExists(Project::getTable(), 'priority_field')) {
         $migration->addField(Project::getTable(), 'priority_field', 'string', ['null' => true]);
@@ -282,7 +309,7 @@ function plugin_azuredevops_uninstall(): bool
     $migration = new Migration(PLUGIN_AZUREDEVOPS_VERSION);
     $migration->displayMessage('Uninstalling Azure DevOps');
 
-    foreach ([Outbox::TABLE, Outbox::DOCS_TABLE, Link::getTable(), ProjectAccess::TABLE_USERS, ProjectAccess::TABLE_GROUPS, Project::getTable()] as $table) {
+    foreach ([Outbox::TABLE, Outbox::DOCS_TABLE, Outbox::COMMENTS_TABLE, Link::getTable(), ProjectAccess::TABLE_USERS, ProjectAccess::TABLE_GROUPS, Project::getTable()] as $table) {
         $migration->dropTable($table);
     }
     $migration->executeMigration();

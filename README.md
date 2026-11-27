@@ -121,6 +121,12 @@ Ticket tab **Azure DevOps**:
 
 In the **Fields** tab of the project, section *Priority of the work item*: give the reference name of the field (a custom picklist such as `Custom.Priorite` works; the list fields read from Azure DevOps are suggested) and its value for each of the 6 GLPI priorities (the allowed values are suggested). The value is set when the work item is created and each time the priority of the ticket changes: GLPI is the reference. A value refused by Azure DevOps is reported in the queue of the *After the creation* tab without holding up the comments.
 
+## Both ways
+
+- **The status given in GLPI moves the work item**: second table of the *Work items* tab (New, Processing (assigned), Processing (planned), Pending → a state). Nothing changes when the state of the work item already stands for that status in the first table, nor when the work is over in Azure DevOps; Solved and Closed are not offered (the end is decided in Azure DevOps).
+- **Comments written in Azure DevOps come back as followups** of the ticket (private by default, set in the *After the creation* tab), not the ones the plugin wrote itself.
+- **Opening the tab of the ticket checks its work items** not checked for a minute: no need to press *Refresh*.
+
 ## The status of the ticket follows the state of the work item
 
 GLPI's statuses are fixed (New, Processing (assigned), Processing (planned), Pending, Solved, Closed) and do not match the states of your Azure DevOps process. In the **Work items** tab of the project, a table lists the states read from Azure DevOps and gives each one the status the ticket takes (or *No change*):
@@ -165,7 +171,7 @@ Replace the folder, clear GLPI's cache (`php bin/console cache:clear`), then in 
 
 ## Known limits
 
-- GLPI → Azure DevOps only: comments written in Azure DevOps do not come back to GLPI. Editing or deleting a followup that was already sent is not reflected. A work item reopened after being done is no longer followed.
+- Editing or deleting a followup that was already sent is not reflected. A work item reopened after being done is no longer followed.
 - Pull requests are not shown.
 - Detection delay is about 5 minutes (polling, no service hook).
 - Azure DevOps Services (`dev.azure.com`). Azure DevOps Server (on-premises) uses another URL layout and is not supported.

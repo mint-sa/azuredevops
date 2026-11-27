@@ -57,7 +57,7 @@
                                         <input type="hidden" name="listed_fields[{{ type_name }}][]" value="{{ f.ref }}">
                                         <input class="form-check-input" type="checkbox" name="ask_fields[{{ type_name }}][]" value="{{ f.ref }}" {{ f.hidden ? '' : 'checked' }} aria-label="{{ __('Ask in the ticket', 'azuredevops') }}: {{ f.ref }}">
                                     </td>
-                                    <td>{% if f.hidden %}<span class="badge bg-secondary-lt">{{ __('Not asked', 'azuredevops') }}</span>{% elseif f.covered %}<span class="badge bg-green-lt">{{ __('Has a value', 'azuredevops') }}</span>{% else %}<span class="badge bg-orange-lt">{{ __('Needs a value', 'azuredevops') }}</span>{% endif %}</td>
+                                    <td>{% if f.by_priority %}<span class="badge bg-green-lt">{{ __('From the priority of the ticket', 'azuredevops') }}</span>{% elseif f.hidden %}<span class="badge bg-secondary-lt">{{ __('Not asked', 'azuredevops') }}</span>{% elseif f.covered %}<span class="badge bg-green-lt">{{ __('Has a value', 'azuredevops') }}</span>{% else %}<span class="badge bg-orange-lt">{{ __('Needs a value', 'azuredevops') }}</span>{% endif %}</td>
                                 </tr>
                             {% endfor %}
                             </tbody>

@@ -181,6 +181,42 @@ class Link extends CommonDBTM
         return false;
     }
 
+    /** Opening the tab checks the work items that were not checked for this long (seconds). */
+    public const AUTO_REFRESH_AGE = 60;
+    /** At most this many work items checked when the tab opens (the others wait for the automatic action). */
+    private const AUTO_REFRESH_MAX = 5;
+
+    /**
+     * Opening the tab of the ticket checks its open work items in Azure DevOps (state, comments...), so that nobody
+     * has to press "Refresh". Failures stay silent here: the automatic action reports them.
+     */
+    private static function refreshStale(int $tickets_id): void
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $rows = $DB->request([
+            'FROM'  => self::getTable(),
+            'WHERE' => [
+                'tickets_id' => $tickets_id,
+                'state'      => self::STATE_OPENED,
+                'OR'         => [['date_last_check' => null], ['date_last_check' => ['<', date('Y-m-d H:i:s', time() - self::AUTO_REFRESH_AGE)]]],
+            ],
+            'LIMIT' => self::AUTO_REFRESH_MAX,
+        ]);
+        foreach ($rows as $row) {
+            $link = new self();
+            if (!$link->getFromDB((int) $row['id'])) {
+                continue;
+            }
+            try {
+                Sync::refresh($link);
+            } catch (\Throwable $e) {
+                Toolbox::logInFile('azuredevops', sprintf("Check of work item %d when opening ticket %d: %s\n", $row['workitem_id'], $tickets_id, $e->getMessage()));
+            }
+        }
+    }
+
     public static function showForTicket(Ticket $ticket): void
     {
         /** @var \DBmysql $DB */
@@ -195,6 +231,7 @@ class Link extends CommonDBTM
         $users_id = (int) Session::getLoginUserID();
         $locked   = self::isLocked($ticket);
         $links    = [];
+        self::refreshStale($ticket->getID());
         $visible  = self::visibleLinks($ticket->getID(), $users_id);
         foreach ($visible as $row) {
             $row['state_label']     = self::getStateLabel($row['state']);
@@ -484,6 +521,10 @@ class Link extends CommonDBTM
                 'is_created'     => $is_created ? 1 : 0,
                 'state'          => $state,
                 'date_closed'    => $state === self::STATE_CLOSED ? date('Y-m-d H:i:s') : null,
+                // Created here: every comment written in Azure DevOps from now on comes back to the ticket. Linked:
+                // null, the comments it already has are not brought back, only the new ones (see Sync).
+                'last_comment_id' => $is_created ? 0 : null,
+                'comment_count'   => $is_created ? 0 : null,
             ]);
         } catch (\Throwable $e) {
             // GLPI 11 throws on SQL errors. Whatever happens, the user must learn where the work item is.

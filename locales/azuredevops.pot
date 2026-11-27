@@ -527,6 +527,18 @@ msgid "Maximum number of work items checked per run"
 msgstr ""
 
 #: src/Sync.php
+msgid "Comment written in Azure DevOps by %1$s on %2$s (%3$s)"
+msgstr ""
+
+#: src/Sync.php
+msgid "image"
+msgstr ""
+
+#: src/Sync.php
+msgid "(empty comment)"
+msgstr ""
+
+#: src/Sync.php
 msgid "The Azure DevOps work item %s can no longer be found (deleted, or access removed). It is not followed anymore."
 msgstr ""
 
@@ -759,6 +771,26 @@ msgid "The maximum attachment size is the one set in the Â« Work item creation Â
 msgstr ""
 
 #: templates/config/sync.html.twig
+msgid "Comments written in Azure DevOps"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Added to the ticket as private followups"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Added to the ticket as public followups (the requester sees them)"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Not brought back"
+msgstr ""
+
+#: templates/config/sync.html.twig
+msgid "Read at each check of the work item (automatic action, or when the tab of the ticket is opened). The comments sent by the plugin are not brought back, nor the ones a linked work item already had."
+msgstr ""
+
+#: templates/config/sync.html.twig
 msgid "What the plugin writes itself on the ticket (creation and closure followups, solution) is not sent back."
 msgstr ""
 
@@ -935,6 +967,10 @@ msgid "Ask in the ticket"
 msgstr ""
 
 #: templates/project/fields.html.twig
+msgid "From the priority of the ticket"
+msgstr ""
+
+#: templates/project/fields.html.twig
 msgid "Not asked"
 msgstr ""
 
@@ -1060,6 +1096,14 @@ msgstr ""
 
 #: templates/project/work_items.html.twig
 msgid "When a work item enters one of these states, its ticket takes the chosen status. With several work items, the ticket is pending if one of them is, otherwise it takes the least advanced status. A state set to the solved status ends the work like a done state: the ticket is solved once all its work items are over. A solved or closed ticket is never reopened, and Epics/Features (followup only) are ignored."
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "State of the work item according to the status a technician gives to the ticket"
+msgstr ""
+
+#: templates/project/work_items.html.twig
+msgid "Sent within a minute when a technician changes the status of the ticket. Nothing is changed when the state of the work item already stands for that status in the table above (a work item in review stays in review when the ticket is set to the same status), nor when the work is over in Azure DevOps. Solved and Closed are not offered: the end of the work is decided in Azure DevOps. The statuses the plugin gives itself are not sent back."
 msgstr ""
 
 #: templates/project/work_items.html.twig

@@ -45,6 +45,8 @@ final class Settings
         'push_followups'         => '1',  // followups, tasks and solutions => comments
         'push_ticket_changes'    => '1',  // title, description, priority, status... => summary comment
         'push_documents'         => '1',  // files (of the ticket, of its followups...) and inline images => attachments
+        // 1.0.16: comments written in Azure DevOps => followups of the ticket: 'private', 'public' or 'none'
+        'pull_comments'          => 'private',
     ];
 
     /**

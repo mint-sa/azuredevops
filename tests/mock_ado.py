@@ -85,6 +85,11 @@ def now():
     return '2026-10-27T10:30:00.000Z'
 
 
+def real_now():
+    # a comment changes the work item at the current time (System.ChangedDate), like in Azure DevOps
+    return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
+
+
 def new_item(project, wtype, title, st=None, parent=0, item_id=None, by='Bot'):
     if item_id is None:
         item_id = state['next_id']
@@ -119,7 +124,9 @@ def set_state(item, st, by):
 
 
 def public(item, fields=None):
-    out = {'id': item['id'], 'rev': item['rev'], 'fields': dict(item['fields']),
+    flds = dict(item['fields'])
+    flds['System.CommentCount'] = len(item.get('comment_objs', []))
+    out = {'id': item['id'], 'rev': item['rev'], 'fields': flds,
            'url': f'http://127.0.0.1:{PORT}/{ORG}/_apis/wit/workItems/{item["id"]}'}
     if fields:
         out['fields'] = {k: v for k, v in out['fields'].items() if k in fields}
@@ -303,6 +310,10 @@ class H(BaseHTTPRequestHandler):
             ops = json.loads(raw or b'[]')
             rules = state['rules'].get(f"{project}|{it['fields']['System.WorkItemType']}", {})
             for op in ops:
+                if op.get('op') == 'add' and op.get('path') == '/fields/System.State':
+                    names = [st[0] for st in proj['types'].get(it['fields']['System.WorkItemType'], {}).get('states', [])]
+                    if names and op['value'] not in names:
+                        return self.error(400, f"TF401320: Rule Error for field State. Error code: InvalidListValue. The value {op['value']} is not in the list.")
                 if op.get('op') == 'add' and str(op.get('path', '')).startswith('/fields/'):
                     ref = op['path'][len('/fields/'):]
                     r = rules.get(ref)
@@ -320,6 +331,21 @@ class H(BaseHTTPRequestHandler):
             it['rev'] += 1
             return self.send(200, public(it))
         mm = re.match(r'^wit/workitems/(\d+)/comments$', api, re.I)
+        if mm and method == 'GET':
+            if (qs.get('api-version') or [''])[0] != '7.1-preview.4':
+                return self.error(400, 'VS402892: The requested version of the resource is a preview: add the -preview flag.')
+            it = state['items'].get(int(mm.group(1)))
+            if it is None or it['hidden'] or it['fields']['System.TeamProject'] != project:
+                return self.error(404, f'TF401232: Work item {mm.group(1)} does not exist, or you do not have permissions to read it.')
+            objs = sorted(it.get('comment_objs', []), key=lambda c: c['id'])
+            top = int((qs.get('$top') or ['200'])[0])
+            start = int((qs.get('continuationToken') or ['0'])[0])
+            expand = (qs.get('$expand') or [''])[0].lower()
+            page = [{k: v for k, v in c.items() if k != 'renderedText' or expand == 'renderedtext'} for c in objs[start:start + top]]
+            out = {'totalCount': len(objs), 'count': len(page), 'comments': page}
+            if start + top < len(objs):
+                out['continuationToken'] = str(start + top)
+            return self.send(200, out)
         if mm and method == 'POST':
             if (qs.get('api-version') or [''])[0] != '7.1-preview.4':
                 return self.error(400, 'VS402892: The requested version of the resource is a preview: add the -preview flag.')
@@ -334,6 +360,7 @@ class H(BaseHTTPRequestHandler):
                 return self.error(503, 'forced failure of the comments API')
             it.setdefault('comments', []).append(text)
             state['next_comment'] = state.get('next_comment', 1000) + 1
+            it.setdefault('comment_objs', []).append({'id': state['next_comment'], 'text': text, 'createdBy': identity(proj['user']), 'createdDate': now(), 'isDeleted': False})
             return self.send(200, {'workItemId': it['id'], 'id': state['next_comment'], 'version': 1, 'text': text, 'createdBy': identity(proj['user'])})
 
         if api == 'wit/attachments' and method == 'POST':
@@ -415,6 +442,28 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {**state, 'items': {str(k): v for k, v in state['items'].items()}, 'attachments': state['attachments']})
         if path == '/_mock/reset':
             reset()
+            return self.send(200, {})
+        if path == '/_mock/comment':   # {"id": 12, "text": "<p>...</p>", "by": "Jane Dev", "deleted": false} a developer comments
+            it = state['items'][int(data['id'])]
+            state['next_comment'] = state.get('next_comment', 1000) + 1
+            # Like the comment editor of Azure DevOps: Markdown in "text", HTML in "renderedText" (only returned with
+            # $expand=renderedText). {"markdown": "..."} for a comment typed in the editor, {"text": "<p>..</p>"} for HTML.
+            if 'markdown' in data:
+                text, fmt = data['markdown'], 'markdown'
+                rendered = data.get('rendered', '<p>' + data['markdown'].replace('\n', '<br>') + '</p>')
+            else:
+                text, fmt, rendered = data.get('text', ''), 'html', data.get('text', '')
+            it.setdefault('comment_objs', []).append({'id': state['next_comment'], 'text': text, 'format': fmt, 'renderedText': rendered,
+                                                       'createdBy': identity(data.get('by', 'Jane Dev')), 'createdDate': now(), 'isDeleted': bool(data.get('deleted'))})
+            it['fields']['System.ChangedDate'] = real_now()
+            it['rev'] += 1
+            return self.send(200, {'id': state['next_comment']})
+        if path == '/_mock/uncomment':   # {"id": 12} the last comment of the work item is deleted
+            it = state['items'][int(data['id'])]
+            alive = [c for c in it.get('comment_objs', []) if not c['isDeleted']]
+            if alive:
+                alive[-1]['isDeleted'] = True
+            it['fields']['System.ChangedDate'] = real_now()
             return self.send(200, {})
         if path == '/_mock/fail_comments':   # {"count": 2} the next N comments fail with a 503
             state['fail_comments'] = int(json.loads(raw or b'{}').get('count', 1))

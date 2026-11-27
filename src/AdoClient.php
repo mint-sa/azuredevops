@@ -29,7 +29,7 @@ class AdoClient
     /** Fields requested when polling: they exist in every process template. */
     private const POLL_FIELDS = [
         'System.Id', 'System.WorkItemType', 'System.Title', 'System.State',
-        'System.TeamProject', 'System.Parent', 'System.ChangedDate', 'System.ChangedBy',
+        'System.TeamProject', 'System.Parent', 'System.ChangedDate', 'System.ChangedBy', 'System.CommentCount',
     ];
 
     private ClientInterface $http;
@@ -395,6 +395,67 @@ class AdoClient
     }
 
     /**
+     * The comments of a work item, oldest first (deleted ones left out).
+     *
+     * @return array<int, array{id: int, html: string, author: string, date: string}>
+     */
+    public function getComments(int $id): array
+    {
+        $out   = [];
+        $token = null;
+        for ($page = 0; $page < 20; $page++) {
+            // renderedText: the HTML of the comment. The comment editor of Azure DevOps stores Markdown in "text"; the
+            // HTML is only returned when asked for.
+            $query = ['$top' => 200, 'order' => 'asc', '$expand' => 'renderedText'];
+            if ($token !== null) {
+                $query['continuationToken'] = $token;
+            }
+            $res  = $this->request('GET', $this->project_url . '_apis/wit/workItems/' . $id . '/comments', ['query' => $query], self::COMMENTS_API_VERSION);
+            $data = (array) $res['data'];
+            foreach ((array) ($data['comments'] ?? []) as $comment) {
+                $comment = (array) $comment;
+                if (!empty($comment['isDeleted']) || !isset($comment['id'])) {
+                    continue;
+                }
+                $out[] = [
+                    'id'     => (int) $comment['id'],
+                    'html'   => self::commentHtml($comment),
+                    'author' => self::identityName($comment['createdBy'] ?? null),
+                    'date'   => (string) ($comment['createdDate'] ?? ''),
+                ];
+            }
+            $token = isset($data['continuationToken']) && $data['continuationToken'] !== '' ? (string) $data['continuationToken'] : null;
+            if ($token === null) {
+                break;
+            }
+        }
+        usort($out, static fn(array $a, array $b): int => $a['id'] <=> $b['id']);
+
+        return $out;
+    }
+
+    /**
+     * HTML of a comment: its rendered HTML when Azure DevOps gives it, otherwise its text (Markdown is shown as plain
+     * text with its line breaks, HTML as it is).
+     *
+     * @param array<string, mixed> $comment
+     */
+    public static function commentHtml(array $comment): string
+    {
+        $rendered = trim((string) ($comment['renderedText'] ?? ''));
+        if ($rendered !== '') {
+            return $rendered;
+        }
+        $text   = (string) ($comment['text'] ?? '');
+        $format = strtolower((string) ($comment['format'] ?? ''));
+        if ($text === '' || $format === 'html' || ($format === '' && $text !== strip_tags($text))) {
+            return $text;
+        }
+
+        return '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</p>';
+    }
+
+    /**
      * Add a comment (HTML) to the discussion of a work item.
      *
      * @return int id of the comment
@@ -614,7 +675,7 @@ class AdoClient
     /**
      * @param array<string, mixed> $wi raw work item
      *
-     * @return array{id: int, type: string, title: string, state: string, project: string, parent: int, changed_date: string, changed_by: string, url: string}
+     * @return array{id: int, type: string, title: string, state: string, project: string, parent: int, changed_date: string, changed_by: string, url: string, comment_count: int|null}
      */
     public static function normalize(array $wi): array
     {
@@ -630,6 +691,8 @@ class AdoClient
             'changed_date' => (string) ($f['System.ChangedDate'] ?? ''),
             'changed_by'   => self::identityName($f['System.ChangedBy'] ?? null),
             'url'          => '',
+            // null = not returned (old servers): the comments are then read at every check
+            'comment_count' => isset($f['System.CommentCount']) ? (int) $f['System.CommentCount'] : null,
         ];
     }
 

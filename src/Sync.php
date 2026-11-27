@@ -8,6 +8,7 @@ use ITILSolution;
 use Session;
 use Throwable;
 use Ticket;
+use Html;
 use Toolbox;
 
 /**
@@ -313,6 +314,10 @@ final class Sync
             return;
         }
 
+        // Comments written in Azure DevOps since the last check become followups of the ticket (before the closure
+        // followup, in the order they were written).
+        self::importComments($row, $item, $project, $client, $common);
+
         // The state table of the project says "Resolved": the work is over for the ticket, whatever the category of
         // the state (an "Abandoned" state is usually in the Removed category). Not for Epics/Features.
         $followup_only = Project::isFollowupOnlyType($project, $item['type'] ?: (string) $row['workitem_type']);
@@ -347,6 +352,81 @@ final class Sync
         if ($mapped !== null && !$followup_only && strcasecmp((string) $row['ado_state'], (string) $item['state']) !== 0) {
             self::applyTicketStatus((int) $row['tickets_id']);
         }
+    }
+
+    /**
+     * Bring back as followups the comments written in Azure DevOps since the last check: only when the number of
+     * comments changed, never the comments the plugin wrote itself, and not the ones that were already there when
+     * an existing work item was linked (or when the plugin was updated to 1.0.16).
+     *
+     * @param array<string, mixed> $common fields of the link updated afterwards
+     */
+    private static function importComments(array $row, array $item, array $project, AdoClient $client, array &$common): void
+    {
+        $mode = Settings::get('pull_comments');
+        if (!in_array($mode, ['private', 'public'], true) || Project::isFollowupOnlyType($project, $item['type'] ?: (string) $row['workitem_type'])) {
+            return;
+        }
+        $last  = $row['last_comment_id'] ?? null;
+        $count = $item['comment_count'] ?? null;
+        // Nothing new: same number of comments AND the work item not changed since the last check (a comment deleted
+        // then another one written leaves the number unchanged, but changes the work item). 5 minutes of margin for
+        // clocks and time zones.
+        $changed = $item['changed_date'] !== '' ? strtotime($item['changed_date']) : false;
+        $checked = !empty($row['date_last_check']) ? strtotime((string) $row['date_last_check']) : false;
+        $unchanged_since = $changed !== false && $checked !== false && $changed < $checked - 300;
+        if ($last !== null && $count !== null && $row['comment_count'] !== null && (int) $row['comment_count'] === (int) $count && $unchanged_since) {
+            return;
+        }
+
+        try {
+            $comments = $client->getComments((int) $row['workitem_id']);
+        } catch (AdoException $e) {
+            if ($e->isGlobal()) {
+                throw $e;
+            }
+            // The comments cannot be read (older server...): the rest of the check goes on.
+            Toolbox::logInFile('azuredevops', sprintf("Comments of work item %d not read: %s\n", $row['workitem_id'], $e->getMessage()));
+
+            return;
+        }
+
+        $max = $comments !== [] ? max(array_column($comments, 'id')) : 0;
+        if ($last !== null) {
+            $settings = Settings::all();
+            $actor    = (int) $settings['actor_users_id'] ?: (int) $row['users_id'];
+            foreach ($comments as $comment) {
+                if ($comment['id'] <= (int) $last || Outbox::isOwnComment((int) $row['id'], $comment['id'])) {
+                    continue;
+                }
+                $when  = $comment['date'] !== '' && ($ts = strtotime($comment['date'])) !== false ? Html::convDateTime(date('Y-m-d H:i:s', $ts)) : '';
+                $intro = sprintf(
+                    __('Comment written in Azure DevOps by %1$s on %2$s (%3$s)', 'azuredevops'),
+                    htmlspecialchars($comment['author'] !== '' ? $comment['author'] : '?'),
+                    htmlspecialchars((string) $when),
+                    '<a href="' . htmlspecialchars((string) $row['url']) . '">' . htmlspecialchars((string) $row['workitem_type']) . ' #' . (int) $row['workitem_id'] . '</a>'
+                );
+                self::addFollowup((int) $row['tickets_id'], '<p><i>' . $intro . '</i></p>' . self::commentHtml($comment['html']), $mode === 'private', $actor);
+            }
+        }
+
+        $common['last_comment_id'] = max((int) $last, $max);
+        $common['comment_count']   = $count ?? count($comments);
+    }
+
+    /**
+     * HTML of a comment for GLPI: its images are stored in Azure DevOps and need the Azure DevOps sign-in, so they
+     * become links instead of broken images; mentions of people are kept as text.
+     */
+    private static function commentHtml(string $html): string
+    {
+        $html = preg_replace_callback('/<img\b[^>]*\bsrc="([^"]+)"[^>]*>/i', static function (array $m): string {
+            $alt = preg_match('/\balt="([^"]*)"/i', $m[0], $a) && $a[1] !== '' ? $a[1] : __('image', 'azuredevops');
+
+            return '<a href="' . $m[1] . '">[' . $alt . ']</a>';
+        }, $html) ?? $html;
+
+        return trim($html) !== '' ? $html : '<p><em>' . htmlspecialchars(__('(empty comment)', 'azuredevops')) . '</em></p>';
     }
 
     /**

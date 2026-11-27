@@ -165,7 +165,7 @@ final class Project
      */
     public const ZONES = [
         'connection' => ['name', 'organization', 'ado_project', 'auth_mode', 'tenant_id', 'client_id', 'token', 'client_secret', 'is_active'],
-        'work_items' => ['workitem_type', 'restrict_types', 'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'state_map'],
+        'work_items' => ['workitem_type', 'restrict_types', 'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'state_map', 'status_map'],
         'fields'     => ['default_tags', 'restrict_tags', 'default_fields', 'listed_fields', 'ask_fields', 'priority_field', 'priority_map'],
         'access'     => ['is_restricted', 'users', 'groups'],
     ];
@@ -180,7 +180,7 @@ final class Project
 
     /** Lists of each zone (multiple choice boxes): absent from the form when nothing is chosen. */
     private const ZONE_LISTS = [
-        'work_items' => ['offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'state_map'],
+        'work_items' => ['offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'state_map', 'status_map'],
         'fields'     => ['default_tags', 'priority_map'],
         'access'     => ['users', 'groups'],
     ];
@@ -210,7 +210,7 @@ final class Project
     private static function inputFromRow(array $row): array
     {
         $keep = ['name', 'organization', 'ado_project', 'is_active', 'is_restricted', 'restrict_types', 'restrict_tags', 'workitem_type',
-            'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'default_tags', 'default_fields', 'tenant_id', 'client_id', 'state_map', 'priority_field', 'priority_map'];
+            'offered_types', 'parent_types', 'followup_only_types', 'done_categories', 'area_path', 'default_tags', 'default_fields', 'tenant_id', 'client_id', 'state_map', 'priority_field', 'priority_map', 'status_map'];
         $input = ['auth_mode' => (string) ($row['auth_mode'] ?? AdoAuth::MODE_PAT)];
         foreach ($keep as $key) {
             $input[$key] = $row[$key] ?? '';
@@ -354,6 +354,8 @@ final class Project
             'hidden_fields'       => self::mergeHiddenFields($current, $input),
             // State of a work item => status given to its ticket (1.0.14)
             'state_map'           => self::encodeStateMap($input['state_map'] ?? null),
+            // GLPI status chosen by a technician => state given to the work item (1.0.16)
+            'status_map'          => ($smap = self::decodeStatusMap($input['status_map'] ?? null)) !== [] ? json_encode($smap, JSON_UNESCAPED_UNICODE) : null,
             // Field of the work item that follows the priority of the ticket, and its value for each GLPI priority (1.0.15)
             'priority_field'      => self::checkReference($str('priority_field')),
             'priority_map'        => ($pmap = self::decodePriorityMap($input['priority_map'] ?? null)) !== [] ? json_encode($pmap, JSON_UNESCAPED_UNICODE) : null,
@@ -712,6 +714,8 @@ final class Project
         $type   = $type ?? self::defaultType($project);
         $given  = array_change_key_case(self::defaultFields($project, $type), CASE_LOWER);
         $hidden = self::hiddenFields($project);
+        $by_priority = static fn(string $ref): bool => strcasecmp($ref, trim((string) ($project['priority_field'] ?? ''))) === 0
+            && self::decodePriorityMap($project['priority_map'] ?? null) !== [];
         $fields = [];
         foreach (self::cache($project)['required'][$type] ?? [] as $field) {
             $fields[] = [
@@ -719,7 +723,8 @@ final class Project
                 'name'     => $field['name'],
                 'default'  => $field['default'] ?? null,
                 'allowed'  => $field['allowed'] ?? [],
-                'covered'  => isset($given[strtolower($field['ref'])]) || ($field['default'] ?? null) !== null,
+                'covered'  => isset($given[strtolower($field['ref'])]) || ($field['default'] ?? null) !== null || $by_priority($field['ref']),
+                'by_priority' => $by_priority($field['ref']),
                 // not asked in the ticket (the administrator found it is not a real requirement)
                 'hidden'   => isset($hidden[strtolower($type . '|' . $field['ref'])]),
             ];
@@ -1022,6 +1027,37 @@ final class Project
         }
 
         return $out;
+    }
+
+    /** GLPI statuses that can move the work item (not Solved/Closed: the end of the work is decided in Azure DevOps). */
+    public const PUSHABLE_STATUSES = [Ticket::INCOMING, Ticket::ASSIGNED, Ticket::PLANNED, Ticket::WAITING];
+
+    /**
+     * GLPI status => state of the work item; unknown statuses and empty states dropped.
+     *
+     * @return array<int, string>
+     */
+    public static function decodeStatusMap(mixed $value): array
+    {
+        if (is_string($value)) {
+            $value = $value !== '' ? json_decode($value, true) : [];
+        }
+        $map = [];
+        foreach (is_array($value) ? $value : [] as $status => $state) {
+            if (!in_array((int) $status, self::PUSHABLE_STATUSES, true) || !is_scalar($state) || trim((string) $state) === '') {
+                continue;
+            }
+            $map[(int) $status] = mb_substr(trim((string) $state), 0, 128);
+        }
+        ksort($map);
+
+        return $map;
+    }
+
+    /** State the work item takes when a technician gives this status to the ticket, null = none. */
+    public static function stateForStatus(array $project, int $status): ?string
+    {
+        return self::decodeStatusMap($project['status_map'] ?? null)[$status] ?? null;
     }
 
     /** GLPI statuses a state of Azure DevOps can give to the ticket. */

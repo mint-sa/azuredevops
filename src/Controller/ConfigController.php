@@ -37,7 +37,7 @@ final class ConfigController extends AbstractController
         'closure'  => ['close_followup', 'close_followup_private', 'notify_requester_close_text', 'solutiontypes_id',
             'solution_template', 'actor_users_id'],
         'advanced' => ['api_base_url', 'entra_authority'],
-        'sync'     => ['push_followups', 'push_ticket_changes', 'push_documents'],
+        'sync'     => ['push_followups', 'push_ticket_changes', 'push_documents', 'pull_comments'],
     ];
 
     /** Check boxes (absent from the POST when unticked) and numbers of each tab. */
@@ -114,6 +114,10 @@ final class ConfigController extends AbstractController
             }
             $input['close_solve_ticket']     = $mode === 'solve' ? '1' : '0';
             $input['notify_requester_close'] = $mode === 'followup' ? '1' : '0';
+        }
+
+        if ($tab === 'sync' && !in_array($input['pull_comments'] ?? 'private', ['none', 'private', 'public'], true)) {
+            return $this->invalid($tab);
         }
 
         if ($tab === 'advanced') {

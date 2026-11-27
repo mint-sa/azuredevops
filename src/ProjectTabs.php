@@ -118,6 +118,8 @@ class ProjectTabs extends CommonGLPI
             'done_categories'     => Project::csv($row['done_categories']),
             'state_names'         => $project !== null ? Project::stateNames($project) : [],
             'priority_map'        => Project::decodePriorityMap($project['priority_map'] ?? null),
+            'status_map'          => Project::decodeStatusMap($project['status_map'] ?? null),
+            'push_statuses'       => array_combine(Project::PUSHABLE_STATUSES, array_map(static fn(int $s): string => (string) \Ticket::getStatus($s), Project::PUSHABLE_STATUSES)),
             'priority_levels'     => array_combine([6, 5, 4, 3, 2, 1], array_map(static fn(int $p): string => (string) \Ticket::getPriorityName($p), [6, 5, 4, 3, 2, 1])),
             'list_fields'         => $project !== null ? Project::listFields($project) : [],
             'state_map'           => Project::decodeStateMap($project['state_map'] ?? null),

@@ -527,6 +527,18 @@ msgid "Maximum number of work items checked per run"
 msgstr "Nombre maximum d'éléments de travail vérifiés par exécution"
 
 #: src/Sync.php
+msgid "Comment written in Azure DevOps by %1$s on %2$s (%3$s)"
+msgstr "Commentaire écrit dans Azure DevOps par %1$s le %2$s (%3$s)"
+
+#: src/Sync.php
+msgid "image"
+msgstr "image"
+
+#: src/Sync.php
+msgid "(empty comment)"
+msgstr "(commentaire vide)"
+
+#: src/Sync.php
 msgid "The Azure DevOps work item %s can no longer be found (deleted, or access removed). It is not followed anymore."
 msgstr "L'élément de travail Azure DevOps %s est introuvable (supprimé, ou accès retiré). Il n'est plus suivi."
 
@@ -759,6 +771,26 @@ msgid "The maximum attachment size is the one set in the « Work item creation �
 msgstr "La taille maximale des pièces jointes est celle réglée dans l'onglet « Création des éléments de travail »."
 
 #: templates/config/sync.html.twig
+msgid "Comments written in Azure DevOps"
+msgstr "Commentaires écrits dans Azure DevOps"
+
+#: templates/config/sync.html.twig
+msgid "Added to the ticket as private followups"
+msgstr "Ajoutés au ticket en suivis privés"
+
+#: templates/config/sync.html.twig
+msgid "Added to the ticket as public followups (the requester sees them)"
+msgstr "Ajoutés au ticket en suivis publics (le demandeur les voit)"
+
+#: templates/config/sync.html.twig
+msgid "Not brought back"
+msgstr "Non récupérés"
+
+#: templates/config/sync.html.twig
+msgid "Read at each check of the work item (automatic action, or when the tab of the ticket is opened). The comments sent by the plugin are not brought back, nor the ones a linked work item already had."
+msgstr "Lus à chaque vérification de l'élément (action automatique, ou ouverture de l'onglet du ticket). Les commentaires envoyés par le plugin ne sont pas récupérés, ni ceux qu'avait déjà un élément existant lié au ticket."
+
+#: templates/config/sync.html.twig
 msgid "What the plugin writes itself on the ticket (creation and closure followups, solution) is not sent back."
 msgstr "Ce que le plugin écrit lui-même sur le ticket (suivis de création et de clôture, solution) n'est pas renvoyé."
 
@@ -935,6 +967,10 @@ msgid "Ask in the ticket"
 msgstr "Demander dans le ticket"
 
 #: templates/project/fields.html.twig
+msgid "From the priority of the ticket"
+msgstr "Rempli par la priorité du ticket"
+
+#: templates/project/fields.html.twig
 msgid "Not asked"
 msgstr "Non demandé"
 
@@ -1061,6 +1097,14 @@ msgstr "Testez d'abord la connexion du projet : les états sont lus dans Azure D
 #: templates/project/work_items.html.twig
 msgid "When a work item enters one of these states, its ticket takes the chosen status. With several work items, the ticket is pending if one of them is, otherwise it takes the least advanced status. A state set to the solved status ends the work like a done state: the ticket is solved once all its work items are over. A solved or closed ticket is never reopened, and Epics/Features (followup only) are ignored."
 msgstr "Quand un élément de travail passe dans l'un de ces états, son ticket prend le statut choisi. Avec plusieurs éléments, le ticket est en attente si l'un d'eux l'est, sinon il prend le statut le moins avancé. Un état associé au statut Résolu termine le travail comme un état « terminé » : le ticket est résolu quand tous ses éléments sont terminés. Un ticket résolu ou clos n'est jamais rouvert, et les Epics/Features (suivi uniquement) sont ignorés."
+
+#: templates/project/work_items.html.twig
+msgid "State of the work item according to the status a technician gives to the ticket"
+msgstr "État de l'élément selon le statut qu'un technicien donne au ticket"
+
+#: templates/project/work_items.html.twig
+msgid "Sent within a minute when a technician changes the status of the ticket. Nothing is changed when the state of the work item already stands for that status in the table above (a work item in review stays in review when the ticket is set to the same status), nor when the work is over in Azure DevOps. Solved and Closed are not offered: the end of the work is decided in Azure DevOps. The statuses the plugin gives itself are not sent back."
+msgstr "Envoyé dans la minute quand un technicien change le statut du ticket. Rien n'est changé si l'état de l'élément correspond déjà à ce statut dans la table ci-dessus (un élément en review y reste quand le ticket reçoit le même statut), ni si le travail est terminé dans Azure DevOps. Résolu et Clos ne sont pas proposés : la fin du travail est décidée dans Azure DevOps. Les statuts que le plugin donne lui-même ne sont pas renvoyés."
 
 #: templates/project/work_items.html.twig
 msgid "Area path"
