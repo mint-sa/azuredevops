@@ -317,6 +317,8 @@ final class Sync
         // Comments written in Azure DevOps since the last check become followups of the ticket (before the closure
         // followup, in the order they were written).
         self::importComments($row, $item, $project, $client, $common);
+        // The person assigned in Azure DevOps is added to the technicians of the ticket.
+        self::importAssignment($row, $item, $project, $common);
 
         // The state table of the project says "Resolved": the work is over for the ticket, whatever the category of
         // the state (an "Abandoned" state is usually in the Removed category). Not for Epics/Features.
@@ -412,6 +414,32 @@ final class Sync
 
         $common['last_comment_id'] = max((int) $last, $max);
         $common['comment_count']   = $count ?? count($comments);
+    }
+
+    /**
+     * The work item was assigned to someone else in Azure DevOps: that person (found by e-mail) is added to the
+     * technicians of the ticket. The first check of a link only records the current assignee.
+     *
+     * @param array<string, mixed> $common fields of the link updated afterwards
+     */
+    private static function importAssignment(array $row, array $item, array $project, array &$common): void
+    {
+        if (!Assignment::isEnabled() || !array_key_exists('assigned_to', $item) || Project::isFollowupOnlyType($project, $item['type'] ?: (string) $row['workitem_type'])) {
+            return;
+        }
+        $new   = (string) $item['assigned_to'];
+        $known = $row['ado_assigned'] ?? null;
+        $common['ado_assigned'] = $new;
+        if ($known === null || $new === '' || strcasecmp($new, (string) $known) === 0) {
+            return;
+        }
+        $users_id = Assignment::userIdByMail($new);
+        if ($users_id === 0) {
+            Toolbox::logInFile('azuredevops', sprintf("Work item %d assigned to %s in Azure DevOps: no GLPI user with this e-mail\n", $row['workitem_id'], $new));
+
+            return;
+        }
+        Assignment::addTechnician((int) $row['tickets_id'], $users_id);
     }
 
     /**

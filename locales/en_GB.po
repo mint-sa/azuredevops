@@ -771,6 +771,10 @@ msgid "The maximum attachment size is the one set in the « Work item creation �
 msgstr "The maximum attachment size is the one set in the « Work item creation » tab."
 
 #: templates/config/sync.html.twig
+msgid "Synchronise the assignment: the work item is assigned to the last technician of the ticket, and the person assigned in Azure DevOps is added to the technicians of the ticket (matched by e-mail)"
+msgstr "Synchronise the assignment: the work item is assigned to the last technician of the ticket, and the person assigned in Azure DevOps is added to the technicians of the ticket (matched by e-mail)"
+
+#: templates/config/sync.html.twig
 msgid "Comments written in Azure DevOps"
 msgstr "Comments written in Azure DevOps"
 

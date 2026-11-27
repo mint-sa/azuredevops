@@ -9,6 +9,7 @@
             <label class="form-check"><input class="form-check-input" type="checkbox" name="push_ticket_changes" value="1" {{ settings.push_ticket_changes == '1' ? 'checked' }}><span class="form-check-label">{{ __('Report the changes of the ticket (title, description, status, priority, category...) in a summary comment', 'azuredevops') }}</span></label>
             <label class="form-check"><input class="form-check-input" type="checkbox" name="push_documents" value="1" {{ settings.push_documents == '1' ? 'checked' }}><span class="form-check-label">{{ __('Copy the files added to the ticket or to its followups, and the images of their texts, to Azure DevOps', 'azuredevops') }}</span></label>
             <div class="form-text">{{ __('The maximum attachment size is the one set in the « Work item creation » tab.', 'azuredevops') }}</div>
+            <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="sync_assignment" value="1" {{ settings.sync_assignment == '1' ? 'checked' }}><span class="form-check-label">{{ __('Synchronise the assignment: the work item is assigned to the last technician of the ticket, and the person assigned in Azure DevOps is added to the technicians of the ticket (matched by e-mail)', 'azuredevops') }}</span></label>
             <hr>
             <div class="mb-2" style="max-width: 40rem">
                 <label class="form-label" for="ado_pull">{{ __('Comments written in Azure DevOps', 'azuredevops') }}</label>

@@ -20,7 +20,7 @@ $Q "alter table glpi_plugin_azuredevops_projects force"
 $Q "update glpi_profilerights set rights=1 where name='plugin_azuredevops_workitem' and profiles_id=4; delete from glpi_configs where context='plugin:azuredevops' and name='creation_followup_private'; update glpi_plugins set version='1.0.0' where directory='azuredevops';"
 # 1.0.12 had no queue, no automatic action to send it, no push_* settings (an administrator's choice must be kept)
 $Q "alter table glpi_plugin_azuredevops_projects drop column state_map, drop column priority_field, drop column priority_map, drop column status_map"
-$Q "alter table glpi_plugin_azuredevops_links drop column last_comment_id, drop column comment_count"
+$Q "alter table glpi_plugin_azuredevops_links drop column last_comment_id, drop column comment_count, drop column ado_assigned"
 $Q "drop table if exists glpi_plugin_azuredevops_comments"
 $Q "drop table if exists glpi_plugin_azuredevops_outbox, glpi_plugin_azuredevops_documents; delete from glpi_crontasks where itemtype like '%Azuredevops%' and name='PushToWorkItems'; delete from glpi_configs where context='plugin:azuredevops' and name in ('push_followups','push_documents'); update glpi_configs set value='0' where context='plugin:azuredevops' and name='push_ticket_changes';"
 rm -rf files/_cache/*
@@ -33,6 +33,7 @@ check "rights chosen by the administrators are kept" "$($Q "select rights from g
 check "missing setting added back" "$($Q "select count(*) from glpi_configs where context='plugin:azuredevops' and name='creation_followup_private'")" "1"
 check "two automatic actions (check the work items, send the changes)" "$($Q "select group_concat(name order by name) from glpi_crontasks where itemtype like '%Azuredevops%'")" "CheckWorkItems,PushToWorkItems"
 check "1.0.16: second table, comment columns and table added" "$($Q "select (select count(*) from information_schema.columns where table_schema=database() and ((table_name='glpi_plugin_azuredevops_projects' and column_name='status_map') or (table_name='glpi_plugin_azuredevops_links' and column_name in ('last_comment_id','comment_count')))) + (select count(*) from information_schema.tables where table_schema=database() and table_name='glpi_plugin_azuredevops_comments')")" "4"
+check "1.0.17: the assignee column is added, empty for the existing links" "$($Q "select count(*) from glpi_plugin_azuredevops_links where ado_assigned is not null")" "0"
 check "1.0.16: the existing links do not bring back their past comments" "$($Q "select count(*) from glpi_plugin_azuredevops_links where last_comment_id is not null")" "0"
 check "the priority field and table of 1.0.15 are added to the projects" "$($Q "select count(*) from information_schema.columns where table_schema=database() and table_name='glpi_plugin_azuredevops_projects' and column_name in ('priority_field','priority_map')")" "2"
 check "the state table of 1.0.14 is added to the projects" "$($Q "select count(*) from information_schema.columns where table_schema=database() and table_name='glpi_plugin_azuredevops_projects' and column_name='state_map'")" "1"

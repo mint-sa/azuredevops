@@ -125,6 +125,7 @@ In the **Fields** tab of the project, section *Priority of the work item*: give 
 
 - **The status given in GLPI moves the work item**: second table of the *Work items* tab (New, Processing (assigned), Processing (planned), Pending → a state). Nothing changes when the state of the work item already stands for that status in the first table, nor when the work is over in Azure DevOps; Solved and Closed are not offered (the end is decided in Azure DevOps).
 - **Comments written in Azure DevOps come back as followups** of the ticket (private by default, set in the *After the creation* tab), not the ones the plugin wrote itself.
+- **The assignment follows on both sides** (by e-mail): the work item is assigned to the last technician of the ticket, and the person assigned in Azure DevOps is added to the technicians of the ticket.
 - **Opening the tab of the ticket checks its work items** not checked for a minute: no need to press *Refresh*.
 
 ## The status of the ticket follows the state of the work item

@@ -525,6 +525,8 @@ class Link extends CommonDBTM
                 // null, the comments it already has are not brought back, only the new ones (see Sync).
                 'last_comment_id' => $is_created ? 0 : null,
                 'comment_count'   => $is_created ? 0 : null,
+                // Created here: assigned by GLPI, known. Linked: read at the first check without being taken for a change.
+                'ado_assigned'    => $is_created ? (string) ($item['assigned_to'] ?? '') : null,
             ]);
         } catch (\Throwable $e) {
             // GLPI 11 throws on SQL errors. Whatever happens, the user must learn where the work item is.

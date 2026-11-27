@@ -85,6 +85,14 @@ def now():
     return '2026-10-27T10:30:00.000Z'
 
 
+def assignee(value):
+    # Azure DevOps takes an e-mail and returns an identity; '@outside.test' addresses are not in the organization
+    mail = str(value).strip()
+    if mail == '':
+        return None
+    return {'displayName': mail.split('@')[0].replace('.', ' ').title(), 'uniqueName': mail}
+
+
 def real_now():
     # a comment changes the work item at the current time (System.ChangedDate), like in Azure DevOps
     return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
@@ -310,6 +318,8 @@ class H(BaseHTTPRequestHandler):
             ops = json.loads(raw or b'[]')
             rules = state['rules'].get(f"{project}|{it['fields']['System.WorkItemType']}", {})
             for op in ops:
+                if op.get('op') == 'add' and op.get('path') == '/fields/System.AssignedTo' and str(op['value']).endswith('@outside.test'):
+                    return self.error(400, f"TF401320: Rule Error for field Assigned To. Error code: HasValues, LimitedToValues, ValidIdentity. The identity value '{op['value']}' is an unknown identity.")
                 if op.get('op') == 'add' and op.get('path') == '/fields/System.State':
                     names = [st[0] for st in proj['types'].get(it['fields']['System.WorkItemType'], {}).get('states', [])]
                     if names and op['value'] not in names:
@@ -320,6 +330,9 @@ class H(BaseHTTPRequestHandler):
                     if r and r.get('allowed') and str(op['value']) not in r['allowed']:
                         return self.error(400, f"TF401320: Rule Error for field {r['name']}. Error code: LimitedToValues, InvalidListValue. Please correct all errors and try again.")
             for op in ops:
+                if op.get('op') == 'add' and op.get('path') == '/fields/System.AssignedTo':
+                    it['fields']['System.AssignedTo'] = assignee(op['value'])
+                    continue
                 if op.get('op') == 'add' and str(op.get('path', '')).startswith('/fields/'):
                     it['fields'][op['path'][len('/fields/'):]] = op['value']
                     continue
@@ -385,7 +398,11 @@ class H(BaseHTTPRequestHandler):
             if op.get('op') != 'add':
                 return self.error(400, 'only add is supported by the mock')
             p = op['path']
-            if p.startswith('/fields/'):
+            if p == '/fields/System.AssignedTo':
+                if str(op['value']).endswith('@outside.test'):
+                    return self.error(400, f"TF401320: Rule Error for field Assigned To. The identity value '{op['value']}' is an unknown identity.")
+                fields['System.AssignedTo'] = assignee(op['value'])
+            elif p.startswith('/fields/'):
                 fields[p[len('/fields/'):]] = op['value']
             elif p == '/relations/-':
                 v = op['value']
@@ -464,6 +481,12 @@ class H(BaseHTTPRequestHandler):
             if alive:
                 alive[-1]['isDeleted'] = True
             it['fields']['System.ChangedDate'] = real_now()
+            return self.send(200, {})
+        if path == '/_mock/assign':   # {"id": 12, "mail": "dev@corp"} assigned in Azure DevOps ('' = nobody)
+            it = state['items'][int(data['id'])]
+            it['fields']['System.AssignedTo'] = assignee(data.get('mail', ''))
+            it['fields']['System.ChangedDate'] = real_now()
+            it['rev'] += 1
             return self.send(200, {})
         if path == '/_mock/fail_comments':   # {"count": 2} the next N comments fail with a 503
             state['fail_comments'] = int(json.loads(raw or b'{}').get('count', 1))

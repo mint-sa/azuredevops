@@ -1199,6 +1199,83 @@ ok('the field is marked as filled from the priority', ($rf[0]['by_priority'] ?? 
 mock('/_mock/rules', ['project' => 'Toto', 'type' => 'User Story', 'fields' => []]);
 $DB->update(Project::getTable(), ['priority_field' => null, 'priority_map' => null], ['id' => $toto]);
 
+echo "== 1.0.17: the assignment follows on both sides (by e-mail)\n";
+$mkuser = function (string $login, string $mail): int {
+    global $DB;
+    $u = new User();
+    if ($u->getFromDBbyName($login)) {
+        return (int) $u->getID();   // kept from a previous run
+    }
+    $id = (int) $u->add(['name' => $login, 'realname' => ucfirst(strtok($login, '@')), 'is_active' => 1]);
+    $DB->delete('glpi_useremails', ['email' => $mail]);
+    $DB->insert('glpi_useremails', ['users_id' => $id, 'email' => $mail, 'is_default' => 1, 'is_dynamic' => 0]);
+    return $id;
+};
+$tech1 = $mkuser('tech1@mint.test', 'tech1@mint.test');
+$tech2 = $mkuser('tech2@mint.test', 'tech2@mint.test');
+$dev1  = $mkuser('dev1@mint.test', 'dev1@mint.test');
+$outsider = $mkuser('ext@outside.test', 'ext@outside.test');
+$assigned = function (int $tid): array { global $DB; return array_map('intval', array_column(iterator_to_array($DB->request(['SELECT' => ['users_id'], 'FROM' => 'glpi_tickets_users', 'WHERE' => ['tickets_id' => $tid, 'type' => CommonITILActor::ASSIGN], 'ORDER' => 'id'])), 'users_id')); };
+$adoAssignee = fn(int $wid) => (item($wid)['fields']['System.AssignedTo']['uniqueName'] ?? '');
+Settings::save(['sync_assignment' => '1']);
+$DB->update(Project::getTable(), ['state_map' => null, 'status_map' => null, 'priority_field' => null], ['id' => $toto]);
+
+$ta = newTicket('assignment');
+(new Ticket_User())->add(['tickets_id' => $ta->getID(), 'users_id' => $tech1, 'type' => CommonITILActor::ASSIGN]);
+$ma = Link::createFromTicket($ta, $toto, 2, 0, '', true, 'none');
+$wa = (int) $ma['link']->fields['workitem_id'];
+ok('created: the work item is assigned to the technician of the ticket', $adoAssignee($wa) === 'tech1@mint.test', json_encode(item($wa)['fields']['System.AssignedTo'] ?? null));
+ok('...and that assignee is known (not taken for a change at the next check)', linkOf((int) $ma['link']->getID())['ado_assigned'] === 'tech1@mint.test');
+$tu2 = new Ticket_User();
+$tu2->add(['tickets_id' => $ta->getID(), 'users_id' => $tech2, 'type' => CommonITILActor::ASSIGN]);
+Outbox::run();
+ok('a second technician: the work item goes to the last one', $adoAssignee($wa) === 'tech2@mint.test');
+$tu2->delete(['id' => $tu2->getID()], true);
+Outbox::run();
+ok('the last one removed: the work item goes back to the one who is now last', $adoAssignee($wa) === 'tech1@mint.test');
+$q = count($outbox($ta->getID()));
+runCron(); login();
+ok('the next check takes nothing for a change (no technician added)', $assigned($ta->getID()) === [$tech1]);
+
+mock('/_mock/assign', ['id' => $wa, 'mail' => 'dev1@mint.test']);
+runCron(); login();
+ok('assigned to a developer in Azure DevOps: added to the technicians, the others stay', $assigned($ta->getID()) === [$tech1, $dev1], json_encode($assigned($ta->getID())));
+ok('...and not sent back to Azure DevOps (no ping-pong)', count(array_filter($outbox($ta->getID()), fn($r) => $r['kind'] === 'assign')) === count(array_filter(array_slice($outbox($ta->getID()), 0, $q), fn($r) => $r['kind'] === 'assign')) && $adoAssignee($wa) === 'dev1@mint.test');
+runCron(); login();
+ok('checked again: the developer is not added twice', $assigned($ta->getID()) === [$tech1, $dev1]);
+mock('/_mock/assign', ['id' => $wa, 'mail' => 'nobody@elsewhere.test']);
+runCron(); login();
+ok('someone with no GLPI account: the ticket is left alone', $assigned($ta->getID()) === [$tech1, $dev1]);
+mock('/_mock/assign', ['id' => $wa, 'mail' => '']);
+runCron(); login();
+ok('unassigned in Azure DevOps: the technicians of the ticket stay', $assigned($ta->getID()) === [$tech1, $dev1]);
+
+(new Ticket_User())->add(['tickets_id' => $ta->getID(), 'users_id' => $outsider, 'type' => CommonITILActor::ASSIGN]);
+(new ITILFollowup())->add(['itemtype' => 'Ticket', 'items_id' => $ta->getID(), 'users_id' => 2, 'content' => '<p>after an unknown identity</p>']);
+Outbox::run();
+$ra = array_values(array_filter($outbox($ta->getID()), fn($r) => $r['kind'] === 'assign'));
+ok('a technician unknown to Azure DevOps: given up at once with its message, the comments go on', end($ra)['state'] === 'failed' && str_contains((string) end($ra)['last_error'], 'unknown identity') && str_contains(end($comments($wa)), 'after an unknown identity'), json_encode(end($ra)));
+
+$tb = newTicket('assignment off');
+Settings::save(['sync_assignment' => '0']);
+(new Ticket_User())->add(['tickets_id' => $tb->getID(), 'users_id' => $tech2, 'type' => CommonITILActor::ASSIGN]);
+$mb = Link::createFromTicket($tb, $toto, 2, 0, '', true, 'none');
+ok('switched off: not assigned at the creation', $adoAssignee((int) $mb['link']->fields['workitem_id']) === '');
+mock('/_mock/assign', ['id' => (int) $mb['link']->fields['workitem_id'], 'mail' => 'dev1@mint.test']);
+runCron(); login();
+ok('switched off: the developer is not added', $assigned($tb->getID()) === [$tech2]);
+Settings::save(['sync_assignment' => '1']);
+
+$tl = newTicket('assignment, linked item');
+$tl0 = newTicket('creates the item to link');
+$ml0 = Link::createFromTicket($tl0, $toto, 2, 0, '', true, 'none');
+$oid = (int) $ml0['link']->fields['workitem_id'];
+$DB->delete(Link::getTable(), ['id' => $ml0['link']->getID()]);
+mock('/_mock/assign', ['id' => $oid, 'mail' => 'dev1@mint.test']);
+Link::linkExisting($tl, $toto, $oid, 2);
+runCron(); login();
+ok('a linked work item: its current assignee is only recorded, not added', $assigned($tl->getID()) === []);
+
 echo "== Clean-up: purge, projects, groups\n";
 $tid = $tv->getID();
 $tv->delete(['id' => $tid], true);

@@ -47,6 +47,8 @@ final class Settings
         'push_documents'         => '1',  // files (of the ticket, of its followups...) and inline images => attachments
         // 1.0.16: comments written in Azure DevOps => followups of the ticket: 'private', 'public' or 'none'
         'pull_comments'          => 'private',
+        // 1.0.17: the last technician of the ticket <=> the person the work item is assigned to (by e-mail)
+        'sync_assignment'        => '1',
     ];
 
     /**

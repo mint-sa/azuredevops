@@ -21,6 +21,7 @@ Create a work item (User Story, Product Backlog Item, Issue...) from a ticket in
 * The status of the ticket can follow the state of its work items (a table per project)
 * A field of the work item can follow the priority of the ticket (custom picklists included)
 * Two-way: the status given in GLPI moves the work item, the comments of Azure DevOps come back as followups
+* Two-way assignment: last technician of the ticket ↔ person assigned in Azure DevOps (by e-mail)
 * What is added to the ticket afterwards (followups, tasks, solutions, changes, files) is sent to the work items as comments and attachments
 * Safe handling of moved, removed, deleted or unreachable work items, expired credentials; failed actions are rolled back and retried
 * English and French
@@ -36,6 +37,7 @@ Créez un élément de travail (User Story, Product Backlog Item, Issue...) depu
 * Le statut du ticket peut suivre l'état de ses éléments (une table par projet)
 * Un champ de l'élément peut suivre la priorité du ticket (listes personnalisées comprises)
 * Dans les deux sens : le statut donné dans GLPI fait avancer l'élément, les commentaires d'Azure DevOps reviennent en suivis
+* Attribution dans les deux sens : dernier technicien du ticket ↔ personne assignée dans Azure DevOps (par e-mail)
 * Ce qui est ajouté ensuite au ticket (suivis, tâches, solutions, modifications, fichiers) est envoyé aux éléments en commentaires et pièces jointes
 * Gestion sûre des éléments déplacés, retirés, supprimés ou inaccessibles, des identifiants expirés ; les actions en échec sont annulées puis rejouées
 * Anglais et français
@@ -50,6 +52,11 @@ Créez un élément de travail (User Story, Product Backlog Item, Issue...) depu
         <author>Azure DevOps plugin contributors</author>
     </authors>
     <versions>
+        <version>
+            <num>1.0.17</num>
+            <compatibility>~11.0.0</compatibility>
+            <download_url>https://github.com/mint-sa/azuredevops/releases/download/1.0.17/glpi-azuredevops-1.0.17.tar.bz2</download_url>
+        </version>
         <version>
             <num>1.0.16</num>
             <compatibility>~11.0.0</compatibility>

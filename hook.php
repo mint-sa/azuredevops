@@ -150,6 +150,14 @@ function plugin_azuredevops_install(): bool
         }
     }
 
+    // 1.0.17: the person the work item is assigned to, as last known (to see the changes made in Azure DevOps).
+    if (!$DB->fieldExists(Link::getTable(), 'ado_assigned')) {
+        $migration->addField(Link::getTable(), 'ado_assigned', 'string', ['null' => true, 'value' => null]);
+        $migration->migrationOneTable(Link::getTable());
+        // Existing links: their current assignment is read at the next check without being taken for a change.
+        $DB->update(Link::getTable(), ['ado_assigned' => null], [new \Glpi\DBAL\QueryExpression('1 = 1')]);
+    }
+
     // 1.0.16: GLPI status => state of the work item (per project); comments of Azure DevOps brought back to GLPI.
     if (!$DB->fieldExists(Project::getTable(), 'status_map')) {
         $migration->addField(Project::getTable(), 'status_map', 'text', ['null' => true]);

@@ -2,6 +2,15 @@
 
 Release checklist: bump `PLUGIN_AZUREDEVOPS_VERSION` in `setup.php`, add the version (compatibility and `download_url`) to `azuredevops.xml`, update this file, tag and publish a release with the `glpi-azuredevops-<version>.tar.bz2` archive.
 
+## 1.0.17
+- **The assignment follows on both sides**, matched by e-mail (default e-mail of the GLPI user, or its login when it is an e-mail):
+  - GLPI → Azure DevOps: the work item is assigned to the **last technician** assigned to the ticket, at the creation and each time a technician is added or removed (through the queue). Groups are ignored; a ticket without a technician with an e-mail leaves the work item as it is. A person unknown to Azure DevOps is given up at once and shown in the queue, without holding up the comments.
+  - Azure DevOps → GLPI: the person assigned in Azure DevOps is **added** to the technicians of the ticket (the others stay); nothing when nobody is assigned or when no GLPI user has that e-mail (logged).
+  - No ping-pong: the technician added by the plugin is not sent back, the assignee set by the plugin is not taken for a change made in Azure DevOps. A linked work item, or one that existed at the update, has its current assignee recorded at the first check, not added.
+  - Switch in the tab *After the creation* (on by default).
+- Comments of Azure DevOps: their HTML is asked for (`$expand=renderedText`): the comment editor of Azure DevOps stores Markdown, they came back empty. They are also read again when the work item changed since the last check (a comment deleted then another one written left the number of comments unchanged).
+- Update from 1.0.16: a column `ado_assigned` is added to the links (empty for the existing ones).
+
 ## 1.0.16
 - **The status given in GLPI moves the work item**: second table in the tab *Work items* of the project, *GLPI status => state of the work item*, for *New*, *Processing (assigned)*, *Processing (planned)* and *Pending* (*Solved* and *Closed* are not offered: the end of the work is decided in Azure DevOps). Sent within a minute through the queue, with the current status of the ticket. Nothing is changed when the state of the work item already stands for that status in the first table (05, 06, 07… all mean *Processing (planned)*: the work item is not pulled back), nor when the work is over in Azure DevOps. A state refused by Azure DevOps is given up at once and shown in the queue. The statuses the plugin gives itself (from the state of the work item) are not sent back, and the state set this way is not taken for a change made in Azure DevOps: no ping-pong.
 - **The comments written in Azure DevOps come back as followups** of the ticket (private by default; public or off in the tab *After the creation*): author, date, link to the work item; their images, stored in Azure DevOps, become links. Read at each check, only when the number of comments of the work item changed. Not brought back: the comments the plugin wrote itself, deleted ones, and the ones a work item already had when it was linked to the ticket or when the plugin was updated to 1.0.16.

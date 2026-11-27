@@ -125,6 +125,7 @@ Dans l'onglet **Champs** du projet, section *Priorité de l'élément de travail
 
 - **Le statut donné dans GLPI fait avancer l'élément** : seconde table de l'onglet *Éléments de travail* (Nouveau, En cours (Attribué), En cours (Planifié), En attente → un état). Rien ne change si l'état de l'élément correspond déjà à ce statut dans la première table, ni si le travail est terminé dans Azure DevOps ; Résolu et Clos ne sont pas proposés (la fin est décidée dans Azure DevOps).
 - **Les commentaires écrits dans Azure DevOps reviennent en suivis** du ticket (privés par défaut, réglable dans l'onglet *Après la création*), sans ceux que le plugin a écrits lui-même.
+- **L'attribution suit des deux côtés** (par adresse e-mail) : l'élément est assigné au dernier technicien du ticket, et la personne assignée dans Azure DevOps est ajoutée aux techniciens du ticket.
 - **Ouvrir l'onglet du ticket vérifie ses éléments** non vérifiés depuis une minute : plus besoin du bouton *Actualiser*.
 
 ## Le statut du ticket suit l'état de l'élément

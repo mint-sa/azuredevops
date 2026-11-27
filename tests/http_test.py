@@ -158,6 +158,7 @@ check('completion tab: an unknown choice for the requester refuses the form', se
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(config_tab(a, 2)[1], f'{P}/Config'), '_tab': 'creation', 'title_template': title0, 'include_people': '1', 'upload_attachments': '1', 'max_attachment_mb': '10', 'creation_followup': '1', 'creation_followup_private': '1', 'notify_requester_text': ''})
 check('creation tab: back to its original values', setting('title_template') == title0 and setting('include_people') == '1')
 s6, c6 = config_tab(a, 6)
+check('after-the-creation tab: the switch of the assignment', 'name="sync_assignment"' in c6)
 check('after-the-creation tab: the comments of Azure DevOps (private / public / not brought back)', 'name="pull_comments"' in c6 and all(f'value="{v}"' in c6 for v in ('private', 'public', 'none')))
 check('after-the-creation tab: its three switches and the state of the queue', s6 == 200 and all(f'name="push_{n}"' in c6 for n in ('followups', 'ticket_changes', 'documents')) and either(c6, 'Waiting to be sent', 'En attente d') and 'PushToWorkItems' in c6, text(c6)[:200])
 s_, _b, _h = a.req(f'{P}/Config', {'_glpi_csrf_token': form_token(c6, f'{P}/Config'), '_tab': 'sync', 'push_followups': '1', 'push_documents': '1', 'title_template': 'NOT HERE'})

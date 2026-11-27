@@ -16,7 +16,7 @@ use GlpiPlugin\Azuredevops\Outbox;
 use GlpiPlugin\Azuredevops\Profile as PluginProfile;
 use GlpiPlugin\Azuredevops\ProjectAccess;
 
-define('PLUGIN_AZUREDEVOPS_VERSION', '1.0.16');
+define('PLUGIN_AZUREDEVOPS_VERSION', '1.0.17');
 
 // Minimal GLPI version, inclusive
 define('PLUGIN_AZUREDEVOPS_MIN_GLPI', '11.0.0');
@@ -54,6 +54,7 @@ function plugin_init_azuredevops(): void
         'TicketTask'    => [Outbox::class, 'onTaskAdd'],
         'ITILSolution'  => [Outbox::class, 'onSolutionAdd'],
         'Document_Item' => [Outbox::class, 'onDocumentItemAdd'],
+        'Ticket_User'   => [Outbox::class, 'onTechnicianChange'],
     ];
     $PLUGIN_HOOKS[Hooks::ITEM_UPDATE]['azuredevops'] = [
         'Ticket' => [Outbox::class, 'onTicketUpdate'],
@@ -64,6 +65,8 @@ function plugin_init_azuredevops(): void
         'Ticket' => [Link::class, 'cleanForTicket'],
         'User'   => [ProjectAccess::class, 'cleanForUser'],
         'Group'  => [ProjectAccess::class, 'cleanForGroup'],
+        // a technician removed: the work item goes to the technician who is now the last one
+        'Ticket_User' => [Outbox::class, 'onTechnicianChange'],
     ];
 }
 

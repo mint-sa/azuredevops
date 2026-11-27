@@ -30,6 +30,7 @@ class AdoClient
     private const POLL_FIELDS = [
         'System.Id', 'System.WorkItemType', 'System.Title', 'System.State',
         'System.TeamProject', 'System.Parent', 'System.ChangedDate', 'System.ChangedBy', 'System.CommentCount',
+        'System.AssignedTo',
     ];
 
     private ClientInterface $http;
@@ -693,12 +694,34 @@ class AdoClient
             'url'          => '',
             // null = not returned (old servers): the comments are then read at every check
             'comment_count' => isset($f['System.CommentCount']) ? (int) $f['System.CommentCount'] : null,
+            // e-mail (unique name) of the person the work item is assigned to, '' = nobody
+            'assigned_to'   => self::identityMail($f['System.AssignedTo'] ?? null),
+            'assigned_name' => self::identityName($f['System.AssignedTo'] ?? null),
         ];
     }
 
     /**
      * Identity fields are objects ({displayName, uniqueName...}) in API 7.x and "Name <mail>" strings in old ones.
      */
+    /**
+     * E-mail of an identity field ({uniqueName: "jdoe@corp.com"...} in API 7.x, "Name <jdoe@corp.com>" in old ones),
+     * lower case, '' when there is none.
+     */
+    public static function identityMail(mixed $identity): string
+    {
+        $mail = '';
+        if (is_array($identity)) {
+            $mail = (string) ($identity['uniqueName'] ?? '');
+        } elseif (is_string($identity) && preg_match('/<([^>]+@[^>]+)>\s*$/', $identity, $m)) {
+            $mail = $m[1];
+        } elseif (is_string($identity)) {
+            $mail = $identity;
+        }
+        $mail = mb_strtolower(trim($mail));
+
+        return str_contains($mail, '@') ? $mail : '';
+    }
+
     public static function identityName(mixed $identity): string
     {
         if (is_array($identity)) {

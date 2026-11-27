@@ -72,6 +72,10 @@ final class ItemBuilder
         foreach (Project::defaultFields($project, $type) as $reference => $value) {
             $fields[$reference] = self::resolve($value, $ticket);
         }
+        // The last technician of the ticket (unless a default field of the project says otherwise).
+        if (Assignment::isEnabled() && !isset($fields['System.AssignedTo']) && ($mail = Assignment::lastTechnicianMail($ticket->getID())) !== null) {
+            $fields['System.AssignedTo'] = $mail;
+        }
         // The priority of the ticket, as the table of the project says (GLPI is the reference).
         if (($priority = Project::priorityValue($project, (int) $ticket->fields['priority'])) !== null) {
             $fields[$priority[0]] = $priority[1];

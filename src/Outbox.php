@@ -46,6 +46,7 @@ final class Outbox
     public const KIND_DOCUMENT = 'document';
     public const KIND_PRIORITY = 'priority';
     public const KIND_STATUS   = 'status';
+    public const KIND_ASSIGN   = 'assign';
 
     /** Timeline items sent as comments: kind => GLPI class. */
     private const TIMELINE = [
@@ -105,6 +106,15 @@ final class Outbox
         if (($followup->fields['itemtype'] ?? '') === 'Ticket') {
             self::enqueueTimeline((int) $followup->fields['items_id'], self::KIND_FOLLOWUP, (int) $followup->getID());
         }
+    }
+
+    /** item_add / item_purge hook of Ticket_User: a technician added to or removed from the ticket. */
+    public static function onTechnicianChange(\Ticket_User $actor): void
+    {
+        if (self::isMuted() || !Assignment::isEnabled() || (int) ($actor->fields['type'] ?? 0) !== \CommonITILActor::ASSIGN || (int) ($actor->fields['users_id'] ?? 0) <= 0) {
+            return;
+        }
+        self::enqueue((int) $actor->fields['tickets_id'], self::KIND_ASSIGN, 0);
     }
 
     /** item_add hook of TicketTask. */
@@ -331,7 +341,7 @@ final class Outbox
                 self::finish($row, $sent ? self::STATE_SENT : self::STATE_SKIPPED, null);
                 $stats[$sent ? 'sent' : 'skipped']++;
             } catch (AdoException $e) {
-                if (in_array($row['kind'], [self::KIND_PRIORITY, self::KIND_STATUS], true) && !$e->isGlobal() && $e->getKind() !== AdoException::RATE_LIMIT) {
+                if (in_array($row['kind'], [self::KIND_PRIORITY, self::KIND_STATUS, self::KIND_ASSIGN], true) && !$e->isGlobal() && $e->getKind() !== AdoException::RATE_LIMIT) {
                     // Azure DevOps refuses the value or the field (setting of the project): retrying would not help,
                     // and the comments of the work item must not wait for it.
                     self::finish($row, self::STATE_FAILED, $e->getMessage());
@@ -392,6 +402,7 @@ final class Outbox
             self::KIND_DOCUMENT => self::sendDocument($row, $link, $client),
             self::KIND_PRIORITY => self::sendPriority($row, $link, $client, $project),
             self::KIND_STATUS   => self::sendStatus($row, $link, $client, $project),
+            self::KIND_ASSIGN   => self::sendAssignment($row, $link, $client, $project),
             default             => false,
         };
     }
@@ -555,6 +566,32 @@ final class Outbox
         $DB->update(Link::getTable(), ['ado_state' => mb_substr($target, 0, 128)], ['id' => (int) $link['id']]);
 
         return true;
+    }
+
+    /**
+     * The work item is assigned to the last technician of the ticket (by e-mail). Nothing when the ticket has no
+     * technician with an e-mail any more (the work item keeps its assignee), nor when it is already the one.
+     */
+    private static function sendAssignment(array $row, array $link, AdoClient $client, array $project): bool
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        if (!Assignment::isEnabled() || Project::isFollowupOnlyType($project, (string) $link['workitem_type'])) {
+            return false;
+        }
+        $mail = Assignment::lastTechnicianMail((int) $row['tickets_id']);
+        if ($mail === null) {
+            return false;
+        }
+        $item = $client->getWorkItem((int) $link['workitem_id']);
+        if (strcasecmp((string) $item['assigned_to'], $mail) !== 0) {
+            $client->updateFields((int) $link['workitem_id'], ['System.AssignedTo' => $mail]);
+        }
+        // Known as the current assignee: the next check does not take it for a change made in Azure DevOps.
+        $DB->update(Link::getTable(), ['ado_assigned' => $mail], ['id' => (int) $link['id']]);
+
+        return strcasecmp((string) $item['assigned_to'], $mail) !== 0;
     }
 
     private static function sendDocument(array $row, array $link, AdoClient $client): bool
